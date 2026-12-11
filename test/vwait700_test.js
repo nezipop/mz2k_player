@@ -1,0 +1,42 @@
+// vwait700_test.js -- test/hw/VWAIT700 (the V-RAM wait measured on a real MZ-700) on the player: the .mzt is what the
+//   .asm assembles to, and the player's numbers.  With the real machine's numbers, put them in REAL and the test checks
+//   the player against them.
+'use strict';
+const fs = require('fs'), path = require('path');
+const R = path.join(__dirname, '..');
+const { assemble } = require(R + '/tools/zasm.js');
+const { MZ700 } = require(R + '/web/js/mz700.js');
+require(R + '/web/js/mon700.js');
+let bad = 0;
+const ok = (name, c, info) => { console.log((c ? 'OK   ' : 'FAIL ') + name + (info !== undefined && info !== '' ? '  ' + info : '')); if (!c) bad++; };
+
+const a = assemble(R + '/test/hw/VWAIT700.asm');
+const mzt = file => {
+  const h = new Uint8Array(128); h[0] = 1;
+  const nm = 'VWAIT700'; for (let i = 0; i < 17; i++) h[1 + i] = i < nm.length ? nm.charCodeAt(i) : 0x0D;
+  const n = a.bytes.length; h[0x12] = n & 255; h[0x13] = n >> 8; h[0x14] = a.start & 255; h[0x15] = a.start >> 8; h[0x16] = a.start & 255; h[0x17] = a.start >> 8;
+  return Buffer.concat([Buffer.from(h), Buffer.from(a.bytes)]);
+};
+const want = mzt(), file = R + '/test/hw/VWAIT700.mzt';
+if (process.argv[2] === 'write') { fs.writeFileSync(file, want); console.log('wrote ' + file); }
+ok('test/hw/VWAIT700.mzt is what VWAIT700.asm assembles to', fs.existsSync(file) && Buffer.compare(fs.readFileSync(file), want) === 0, 'run: node test/vwait700_test.js write');
+
+const run = vramWait => {
+  const mz = new MZ700({ monitor: MZMON700.bytes(), seed: 1, vramWait }); mz.autoTape = false;
+  mz.run(1e6); mz.ram.set(a.bytes, a.start); mz.cpu.pc = a.start;
+  mz.run(MZ700.CPU_HZ * 9);
+  const r = k => mz.ram[a.symbols.get(k)] | mz.ram[a.symbols.get(k) + 1] << 8;
+  return { done: mz.cpu.pc === a.symbols.get('DONE') || mz.cpu.pc === a.symbols.get('DONE') + 1, res: [1, 2, 3, 4, 5, 6].map(i => r('RES' + i)), text: mz.screenText() };
+};
+const off = run(false), on = run(true);
+ok('it ends in 9 s and shows its numbers', on.done && off.done && /DONE/.test(on.text), on.res.join(' '));
+const [ram, vram, vblk, rom, vrd, vbram] = on.res;
+ok('without the wait: V-RAM as fast as the RAM', off.res[1] === off.res[0] && off.res[4] === off.res[0], off.res.join(' '));
+ok('with it: V-RAM writes and reads slower than the RAM (about 0.56 of it)', vram < 0.6 * ram && vram > 0.5 * ram && vrd === vram, vram + ' / ' + ram);
+ok('none in the vertical blanking, none for the ROM', Math.abs(vblk - vbram) < 30 && rom === ram, vblk + ' ' + vbram + ' ' + rom);
+// the real MZ-700's numbers (seiji's machine), when measured: [RAM, VRAM, VBLK, ROM, VRD, VB-R]
+const REAL = null;
+if (REAL) ok('the player\'s numbers within 2 % of the real machine\'s', on.res.every((v, i) => Math.abs(v - REAL[i]) <= 0.02 * REAL[i]), on.res.join(' ') + ' / ' + REAL.join(' '));
+else console.log('skip: no real MZ-700 numbers yet (REAL)');
+console.log(bad ? 'FAILED: ' + bad : 'vwait700: all OK');
+process.exit(bad ? 1 : 0);

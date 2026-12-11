@@ -36,6 +36,7 @@
     cpuHz: CPU_HZ, pit0Hz: CPU_HZ / 4, pit1Div: 228,       // counter 1 counts the lines (15.7 kHz)
     lineT: 228, lines: 262, visLines: 200,                 // 59.9 frames a second
     hDrawT: 160,                                           // 320 dots of a line at twice the CPU clock; the rest is blank
+    vramWait: true,                                        // the CPU waits for the blanking to touch the V-RAM (vwait)
     tempoHalf: Math.round(CPU_HZ / 34), blinkHalf: Math.round(CPU_HZ / 3),
   };
   // the eight colours (G R B in the colour byte): 0 black, 1 blue, 2 red, 3 magenta, 4 green, 5 cyan, 6 yellow, 7 white
@@ -54,6 +55,7 @@
       super(opt);
       this.model = 'mz700';
       this.family = 'mz700';
+      this.vramWait = opt.vramWait !== undefined ? !!opt.vramWait : HW_700.vramWait; this.waitT = 0;   // vwait
       this.tape.timing = Tape.TIMING_700;   // the deck works as the MZ-80K's (motor by M-ON pulses), with the 700's pulses
     }
     // the V-RAM is 4 KB here: characters at 0-7FFh, colours at 800h-FFFh.  The base class made 1 KB and filled it;
@@ -66,7 +68,7 @@
       if (a < 0xD000) return this.ram[a];
       if (this.lock) return 0xff;
       if (!this.vioOn) return this.ram[a];
-      if (a < 0xE000) return this.vram[a & 0xfff];
+      if (a < 0xE000) { this.vwait(); return this.vram[a & 0xfff]; }
       if (a <= 0xE008) return this.ioRead(a & 0x0f);
       return 0xff;
     }
@@ -74,8 +76,21 @@
       if (a < 0xD000) { this.ram[a] = v; return; }
       if (this.lock) return;
       if (!this.vioOn) { this.ram[a] = v; return; }
-      if (a < 0xE000) { this.vram[a & 0xfff] = v; this.dirty = true; return; }
+      if (a < 0xE000) { this.vwait(); this.vram[a & 0xfff] = v; this.dirty = true; return; }
       if (a <= 0xE008) this.ioWrite(a & 0x0f, v);
+    }
+    // the V-RAM wait (the service manual, 2026-12-11: "Accessing of the VRAM is carried out within the blanking period
+    //   (BLNK = H). If BLNK = L, then WAIT is applied to the CPU"): a read or write of D000h-DFFFh while one of the 200
+    //   shown lines is being drawn holds the CPU until that line's dots end (hDrawT).  In the horizontal blanking and the
+    //   vertical blanking it does not wait.  This is what makes a real MZ-700 slower than a machine without the wait
+    //   (2026-12-11, seiji: the player ran faster than his MZ-700).  The time is the instruction's (cpu.t), not its own
+    //   M-cycle: a few T off, which does not change the speed.  hw.vramWait false / mz.vramWait = false: no wait (tests)
+    vwait() {
+      if (!this.vramWait) return;
+      const hw = this.hw, c = this.cpu, f = c.t % hw.frameT;
+      if (f >= hw.visLines * hw.lineT) return;                 // the vertical blanking
+      const h = f % hw.lineT;
+      if (h < hw.hDrawT) { const w = hw.hDrawT - h; c.t += w; this.waitT += w; }
     }
     // OUT E0h-E6h switch the banks (the byte written does not matter)
     outp(p) {
