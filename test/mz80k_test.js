@@ -132,13 +132,28 @@ const loop = new Uint8Array(4096).fill(0xff); loop.set([0x18, 0xFE]);   // JR $
 { // the speaker: counter 0 (1 MHz) mode 3, count 1000, gate open -> 1 kHz
   const mz = new MZ80K({ monitor: loop, seed: 2 }), w = (a, v) => mz.cpu.m.wr(a, v), ev = [];
   mz.onspeaker = (t, v) => ev.push([t, v]);
-  w(0xE007, 0x36); w(0xE004, 1000 & 255); w(0xE004, 1000 >> 8); mz.run(20000);
-  ok('gate closed: silent', ev.length === 0);
-  w(0xE008, 1); mz.run(2e6 / 10);
+  const t0 = mz.cpu.t; w(0xE007, 0x36); w(0xE004, 1000 & 255); w(0xE004, 1000 >> 8); mz.run(20000);
+  ok('gate closed: silent (at most the control word\'s OUT0 high until the count)', ev.length <= 2 && ev.every(e => e[0] - t0 < 100), ev.length);
+  ev.length = 0; w(0xE008, 1); mz.run(2e6 / 10);
   const on = ev.filter(e => e[1] === 5).length;
   ok('gate open: 1 kHz', on >= 99 && on <= 101, on + ' in 0.1 s');
   w(0xE008, 0); const n = ev.length; mz.run(20000);
   ok('gate closed again: off and silent', ev.length - n <= 1 && ev[ev.length - 1][1] === 4);
+}
+{ // control words alone (no count): the speaker follows OUT0 (36h high, 30h low; STAR FORT's chords)
+  const mz = new MZ80K({ monitor: loop, seed: 2 }), w = (a, v) => mz.cpu.m.wr(a, v), ev = [];
+  mz.onspeaker = (t, v) => ev.push([t, v]);
+  const toggle = () => { for (let i = 0; i < 100; i++) { w(0xE007, 0x36); mz.run(500); w(0xE007, 0x30); mz.run(500); } };
+  const count = (from, v) => ev.slice(from).filter(e => e[1] === v).length;
+  toggle();
+  ok('control words, gate closed (GATE0 only stops counting): 100 highs and 100 lows (2 kHz)', count(0, 5) === 100 && count(0, 4) === 100, count(0, 5) + ' / ' + count(0, 4));
+  w(0xE008, 1); const m = ev.length; toggle();
+  ok('control words, gate open: the same', count(m, 5) === 100 && count(m, 4) === 100, count(m, 5) + ' / ' + count(m, 4));
+  w(0xE007, 0x36); w(0xE004, 1000 & 255); w(0xE004, 1000 >> 8); const n = ev.length; mz.run(2e6 / 10);
+  const sq = ev.slice(n).filter(e => e[1] === 5).length;
+  ok('and a count afterwards plays the square wave as before (1 kHz)', sq >= 99 && sq <= 101, sq);
+  w(0xE008, 0); mz.run(1000);
+  ok('gate closed: off', ev[ev.length - 1][1] === 4);
 }
 { // a cassette put in before power on: started at 0.8 s although the tape has been playing since power on (2026-12-10 fix)
   const mz = new MZ80K({ monitor: loop, seed: 2 });
