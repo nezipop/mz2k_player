@@ -8,6 +8,9 @@
 ;   4 ROM   8 x LD A,(HL) from the monitor ROM (0000h), all the frame
 ;   5 VRD   8 x LD A,(HL) from D7F0h (V-RAM read), all the frame
 ;   6 VB-R  1 during the vertical blanking only (the yardstick for 3)
+;   7 ROMF  8 x CALL to a RET in the monitor ROM (the first C9h found in 0000h-0FFFh): does fetching from the ROM wait?
+;   8 RAMF  8 x CALL to a RET in the RAM (the yardstick for 7)
+;   (V1, 2026-12-11, seiji's MZ-700: 36550 15720 03720 33792 15720 09048)
 	ORG	1200h
 
 START:
@@ -41,6 +44,19 @@ START:
 	LD	HL, 8000h
 	CALL	RUNVB
 	LD	(RES6), DE
+	; 7 CALL a RET in the ROM
+	LD	HL, 0
+	LD	A, 0C9h
+	LD	BC, 1000h
+	CPIR
+	DEC	HL
+	LD	(ROMRET), HL
+	CALL	RUNC
+	LD	(RES7), DE
+	; 8 CALL a RET in the RAM
+	LD	HL, RAMRET
+	CALL	RUNC
+	LD	(RES8), DE
 	; show them
 	LD	HL, L1
 	LD	DE, 0D000h + 40 * 3
@@ -72,8 +88,18 @@ START:
 	CALL	PUTS
 	LD	HL, (RES6)
 	CALL	PUTNUM
+	LD	HL, L7
+	LD	DE, 0D000h + 40 * 15
+	CALL	PUTS
+	LD	HL, (RES7)
+	CALL	PUTNUM
+	LD	HL, L8
+	LD	DE, 0D000h + 40 * 17
+	CALL	PUTS
+	LD	HL, (RES8)
+	CALL	PUTNUM
 	LD	HL, LEND
-	LD	DE, 0D000h + 40 * 16
+	LD	DE, 0D000h + 40 * 20
 	CALL	PUTS
 DONE:
 	JR	DONE
@@ -158,6 +184,40 @@ V1:	LD	(HL), A
 	DJNZ	V0
 	RET
 
+; 8 CALLs to HL a turn, for 60 frames (the CALLs' address is written into them).  DE = the turns
+RUNC:
+	LD	(K1 + 1), HL
+	LD	(K2 + 1), HL
+	LD	(K3 + 1), HL
+	LD	(K4 + 1), HL
+	LD	(K5 + 1), HL
+	LD	(K6 + 1), HL
+	LD	(K7 + 1), HL
+	LD	(K8 + 1), HL
+	LD	B, 60
+	CALL	SYNC
+	LD	DE, 0
+K1:	CALL	0
+K2:	CALL	0
+K3:	CALL	0
+K4:	CALL	0
+K5:	CALL	0
+K6:	CALL	0
+K7:	CALL	0
+K8:	CALL	0
+	INC	DE
+	LD	A, (0E002h)
+	AND	80h
+	XOR	C
+	JR	Z, K1
+	XOR	C
+	LD	C, A
+	JR	NZ, K1
+	DJNZ	K1
+	RET
+RAMRET:
+	RET
+
 ; clear the 40 x 25 characters, colours white on blue
 CLS:
 	LD	HL, 0D000h
@@ -235,13 +295,15 @@ DG1:	INC	A
 	INC	DE
 	RET
 
-TITLE:	DB	"VWAIT700 V1  MEASURING 6 SECONDS", 0
+TITLE:	DB	"VWAIT700 V2  MEASURING 8 SECONDS", 0
 L1:	DB	"1 RAM  WRITE        ", 0
 L2:	DB	"2 VRAM WRITE        ", 0
 L3:	DB	"3 VRAM WRITE VBLANK ", 0
 L4:	DB	"4 ROM  READ         ", 0
 L5:	DB	"5 VRAM READ         ", 0
 L6:	DB	"6 RAM  WRITE VBLANK ", 0
+L7:	DB	"7 ROM  CALL         ", 0
+L8:	DB	"8 RAM  CALL         ", 0
 LEND:	DB	"DONE", 0
 RES1:	DW	0
 RES2:	DW	0
@@ -249,3 +311,6 @@ RES3:	DW	0
 RES4:	DW	0
 RES5:	DW	0
 RES6:	DW	0
+RES7:	DW	0
+RES8:	DW	0
+ROMRET:	DW	0

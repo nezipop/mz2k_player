@@ -66,7 +66,7 @@
     rd(a) {
       if (a < 0x1000) {
         if (!this.romOn) return this.ram[a];
-        if (this.vramWait) { this.cpu.t++; this.waitT++; }   // the ROM's wait (vwait)
+        if (this.vramWait && this.cpu.inData) { this.cpu.t++; this.waitT++; }   // the ROM's wait, data reads (vwait)
         return this.monitor ? this.monitor[a] : 0xff;
       }
       if (a < 0xD000) return this.ram[a];
@@ -89,7 +89,8 @@
     //     line, the vertical blanking's too: a read or write while a line's dots run (h < hDrawT) waits until they end.
     //     (Writing in the vertical blanking is no faster: VWAIT700's 3 = 3720, against 9048 for the RAM.)  This is what
     //     made STAR FORT's BGM slow down with many enemies on the real machine and not in the player.
-    //   ROM: 1 T more for each byte read from the monitor ROM (fetches too): VWAIT700's 4 = 33792 against the RAM's 36550.
+    //   ROM: 1 T more for each data byte read from the monitor ROM: VWAIT700's 4 = 33792 against the RAM's 36550.  Whether
+    //     the fetches of the monitor's own code wait too is not measured yet (VWAIT700 V2); they do not here
     //   The time is the instruction's (cpu.t), not its own M-cycle: a few T off, which does not change the speed.
     //   opt.vramWait false (mz.vramWait = false): no waits (tests)
     vwait() {
