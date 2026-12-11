@@ -9,6 +9,8 @@ MZ-2K Player(MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイ�
 - `monitor/` … プレイヤーの自作 MZ-80K モニター MZP-80K(SP-1002 互換、クリーンルーム。`monitor/NOTES.md`。ROM が無いときはこれで起動)
 - `py_model/` … リーベル戦記 Web 版のときの Python の模型(参考)
 
+ライセンス: `LICENSE`(MIT。`web/`・`basic2k/`・`monitor/` と自作ゲームのディスクは、それぞれの決まりによる)。
+
 入れないもの(`.gitignore`): シャープの ROM・BASIC(`rom/`)、受け取ったソフト(`testsw/`)、ZEXDOC / ZEXALL(GPL)。
 試験に使うときは、それぞれ `rom/IPL.ROM`・`rom/FONT.ROM`・`rom/BASIC.mzt`、`testsw/`、`test/zexdoc.com`・`test/zexall.com` に置く。
 

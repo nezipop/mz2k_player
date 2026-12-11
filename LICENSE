@@ -1,0 +1,42 @@
+MIT License
+
+Copyright (c) 2026 nezipop
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+This license covers everything in this repository that has no terms of its
+own: the tests and their tools (test/, including the hardware test programs
+in test/hw/), tools/, py_model/ and the notes. The parts below have their own
+terms, which take precedence:
+- web/: the player's page, under web/LICENSE.txt (MIT for the program; the
+  letters in web/js/font16.js under the SIL Open Font License 1.1, see
+  web/FONT_LICENSE.txt; the games in web/demo/ under the terms given there).
+- basic2k/: 2K BASIC, under basic2k/LICENSE (MIT).
+- monitor/: the player's own monitors and characters, under monitor/LICENSE
+  (MIT).
+- test/disks/LIEBEL.d88, LIEBEL_EN.d88, RACE038.d88: games by nezipop
+  (リーベル戦記 and its English version, an earlier LIMIT OVER), (c) 2026
+  nezipop, kept here as test data. Like the games in web/demo/, they are not
+  under the MIT license.
+
+No Sharp ROM, BASIC or commercial software is in this repository. MZ-80K,
+MZ-700, MZ-80B, MZ-2000 and MZ-2200 are products of Sharp Corporation; this
+project is not affiliated with Sharp.
