@@ -32,10 +32,9 @@ const off = run(false), on = run(true);
 ok('it ends in 9 s and shows its numbers', on.done && off.done && /DONE/.test(on.text), on.res.join(' '));
 const [ram, vram, vblk, rom, vrd, vbram] = on.res;
 ok('without the wait: V-RAM as fast as the RAM', off.res[1] === off.res[0] && off.res[4] === off.res[0], off.res.join(' '));
-ok('with it: V-RAM writes and reads slower than the RAM (about 0.56 of it)', vram < 0.6 * ram && vram > 0.5 * ram && vrd === vram, vram + ' / ' + ram);
-ok('none in the vertical blanking, none for the ROM', Math.abs(vblk - vbram) < 30 && rom === ram, vblk + ' ' + vbram + ' ' + rom);
+ok('with them: V-RAM writes and reads at 0.43 of the RAM, the same in the vertical blanking, the ROM 1 T a byte', Math.abs(vram / ram - 0.43) < 0.01 && vrd === vram && vblk < 0.45 * vbram && rom < ram, on.res.join(' '));
 // the real MZ-700's numbers (seiji's machine), when measured: [RAM, VRAM, VBLK, ROM, VRD, VB-R]
-const REAL = null;
+const REAL = [36550, 15720, 3720, 33792, 15720, 9048];   // 2026-12-11, seiji's MZ-700 (photo in the project thread)
 if (REAL) ok('the player\'s numbers within 2 % of the real machine\'s', on.res.every((v, i) => Math.abs(v - REAL[i]) <= 0.02 * REAL[i]), on.res.join(' ') + ' / ' + REAL.join(' '));
 else console.log('skip: no real MZ-700 numbers yet (REAL)');
 console.log(bad ? 'FAILED: ' + bad : 'vwait700: all OK');
