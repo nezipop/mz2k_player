@@ -1,0 +1,23 @@
+// disk_open_drive1_test.js -- one disk opened by 開く / drag and drop goes into drive 1 and starts at once (2026-12-06, the user's choice);
+//   with a program running it asks first; a second disk chosen together with others still takes the next free drive.
+const http=require('http'),fs=require('fs'),path=require('path');const {chromium}=require('/opt/npm-tools/node_modules/playwright');
+const root=path.join(__dirname,'..','web');const types={'.html':'text/html','.js':'text/javascript'};
+const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/,'/index.html'));fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();return}r.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});r.end(d)})});
+srv.listen(0,async()=>{const port=srv.address().port,errs=[];let bad=0;const ck=(n,c,x)=>{console.log((c?'ok  ':'FAIL')+' '+n+(x!==undefined?' ('+x+')':''));if(!c)bad++};
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'});const p=await(await b.newContext({viewport:{width:1366,height:900}})).newPage();
+p.on('pageerror',e=>errs.push(String(e)));
+await p.goto(`http://127.0.0.1:${port}/`);await p.waitForTimeout(700);
+const names=()=>p.evaluate(()=>[...document.querySelectorAll('#drives .row .name')].map(x=>x.textContent.trim()));
+const gid=()=>p.evaluate(()=>window.mz&&window.mz.gameId);
+const dlg=()=>p.isVisible('#dlg');
+await p.setInputFiles('#file',[root+'/demo/XELABLADE.d88']);await p.waitForTimeout(500);
+await p.mouse.click(600,400);await p.waitForTimeout(2500);
+let n=await names();ck('one disk: drive 1 has it',/XELA/i.test(n[0]),n.join('|'));ck('started (game id read)',(await gid())==='gdab811b8',await gid());
+await p.setInputFiles('#file',[root+'/demo/LIEBEL.d88']);await p.waitForTimeout(500);
+ck('a program is running: asks first',await dlg());n=await names();ck('and nothing replaced yet',/XELA/i.test(n[0]),n.join('|'));
+const btns=await p.$$eval('#dlgBtns button',b=>b.map(x=>x.textContent));console.log('buttons',btns.join(','));
+await p.click('#dlgBtns button:has-text("入れ替えて起動")');await p.waitForTimeout(3000);
+n=await names();ck('after yes: LIEBEL in drive 1',/LIEBEL/i.test(n[0]),n.join('|'));ck('and it booted',(await gid())==='g2c333eaf',await gid());
+await p.setInputFiles('#file',[root+'/demo/XELABLADE.d88',root+'/demo/WIREGATE.d88']);await p.waitForTimeout(800);
+n=await names();ck('two files: both kept in drives (old behaviour)',n.filter(x=>x!=='なし').length>=2,n.join('|'));
+ck('no page errors',!errs.length,errs.join('|'));console.log(bad?'FAILED':'all ok');await b.close();srv.close();process.exit(bad?1:0)});

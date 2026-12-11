@@ -1,0 +1,63 @@
+// kb_stuck_real.js -- GRPH and カナ on the PC keyboard (2026-12-01), in headless Chrome with BASIC (rom/BASIC.mzt):
+//   Japanese keyboard: Alt = GRPH, カタカナひらがな (a tap: no keyup) / 無変換 / 変換 = カナ, Ctrl does nothing.
+//   English keyboard: left Alt = GRPH, right Alt = カナ.  Each case presses the key, types A and reads what the MZ put
+//   on the screen (A = 41h; カナ and GRPH make other codes), then presses the key again to go back.
+//   node test/kb_stuck_real.js   (needs rom/BASIC.mzt)
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromium } = require(process.env.PW || '/opt/npm-tools/node_modules/playwright');
+const root = path.join(__dirname, '..', 'web');
+const basic = path.join(__dirname, '..', 'rom', 'BASIC.mzt');
+if (!fs.existsSync(basic)) { console.log('no rom/BASIC.mzt: skipped'); process.exit(0); }
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/, '/index.html')); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
+srv.listen(0, async () => {
+  const port = srv.address().port, errs = [];
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const p = await b.newPage({ viewport: { width: 1100, height: 1400 } });
+  p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.goto(`http://127.0.0.1:${port}/`);
+  await p.waitForTimeout(800);
+  if (!(await p.evaluate(() => document.getElementById('foldSet').open))) await p.click('#foldSet summary');
+  await p.setInputFiles('#file', [basic]);
+  await p.waitForTimeout(500);
+  if (await p.isVisible('#dlg')) { await p.click('#dlgBtns button'); await p.waitForTimeout(300); }
+  { const sc = await p.$('#screen'); await sc.scrollIntoViewIfNeeded(); const bb = await sc.boundingBox(); await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); }
+  const txt = () => p.evaluate(() => Array.from(window.mz.txt.slice(0, 1000)));
+  let ok = false;
+  for (let i = 0; i < 120 && !ok; i++) { await p.waitForTimeout(500); const t = await txt(); ok = String.fromCharCode(...t.map(c => c >= 32 && c < 127 ? c : 32)).includes('Ready'); }
+  if (!ok) { console.log('BASIC did not start'); await b.close(); srv.close(); process.exit(1); }
+  // a key event the page sees (playwright has no カタカナひらがな / 変換 keys)
+  const ev = (type, code, key) => p.evaluate(([type, code, key]) => window.dispatchEvent(new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true })), [type, code, key]);
+  const tap = async code => { await ev('keydown', code, code); await p.waitForTimeout(60); await ev('keyup', code, code); };
+  // type A, return the code the MZ wrote, then DEL it
+  async function typeA() {
+    const before = await txt();
+    await p.keyboard.press('KeyA'); await p.waitForTimeout(250);
+    const after = await txt();
+    let got = null; for (let i = 0; i < 1000; i++) if (after[i] !== before[i]) { got = after[i]; break; }
+    await p.keyboard.press('Backspace'); await p.waitForTimeout(250);
+    return got;
+  }
+  // the game's keys, as the browser really sends them (trusted events): arrows + SHIFT / X / Z / SPACE in any order
+  const codes = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ', 'Space'];
+  let seed = 777; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  let bad = 0, rounds = 0;
+  for (const cfg of [{ kb: 'jis', arrowNum: false }, { kb: 'jis', arrowNum: true }, { kb: 'us', arrowNum: false }]) {
+    await p.selectOption('#kb', cfg.kb); await p.evaluate(a => { const c = document.getElementById('arrowNum'); if (c.checked !== a) c.click(); }, cfg.arrowNum);
+    for (let round = 0; round < 10; round++) {
+      const down = new Set(); const log = []; rounds++;
+      for (let i = 0; i < 30; i++) {
+        const c = codes[Math.floor(rnd() * codes.length)];
+        if (!down.has(c)) { down.add(c); log.push('down ' + c); await p.keyboard.down(c); } else { down.delete(c); log.push('up ' + c); await p.keyboard.up(c); }
+        await p.waitForTimeout(Math.floor(rnd() * 80));
+      }
+      for (const c of [...down]) await p.keyboard.up(c);
+      await p.waitForTimeout(1500);
+      const keys = await p.evaluate(() => Array.from(window.mz.keys));
+      if (keys.some(v => v)) { bad++; console.log('STUCK', JSON.stringify(cfg), 'keys', keys.map((v, i) => v ? i + ':' + v : '').filter(Boolean).join(' '), '\n   ' + log.slice(-12).join(', ')); }
+    }
+  }
+  console.log(bad ? 'KEYS STUCK in ' + bad + ' of ' + rounds + ' rounds' : 'NO STUCK KEYS (' + rounds + ' rounds)', 'errors:', errs.length ? errs.join(' | ') : 'none');
+  await b.close(); srv.close();
+});

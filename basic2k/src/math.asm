@@ -1,0 +1,443 @@
+; Copyright (c) 2026 nezipop -- MIT License (basic2k/LICENSE)
+; math.asm -- 2K BASIC: SQR, LN, LOG, EXP, SIN, COS, TAN, ATN, RND and x ^ y (by EXP / LN, as MZ-1Z001 seems to do:
+;   2^3^2 = 64.000001 there).  Our own series (tools/mkconst.js); errors as MZ-1Z001: SQR(-1) Error 3, LN(0) Error 2,
+;   EXP(44) Error 2, (-8)^(1/3) Error 3.  All take FAC and leave FAC; HL, DE, BC, IX are not kept.
+
+MT1	EQU	BWORK+300H	; 5-byte temporaries
+MT2	EQU	BWORK+305H	; 5
+MT3	EQU	BWORK+30AH	; 5
+MT4	EQU	BWORK+30FH	; 5
+MT5	EQU	BWORK+314H	; 5
+MEXP	EQU	BWORK+319H	; 2
+MSGN	EQU	BWORK+31BH	; 1
+MFLG	EQU	BWORK+31CH	; 1
+RNDST	EQU	BWORK+31DH	; 5: the RND state: the last number (packed)
+
+; ---- small helpers ----
+FMULM:	CALL	FLDA		; FAC *= (HL)
+	JP	FMUL
+FADDM:	CALL	FLDA		; FAC += (HL)
+	JP	FADD
+FSUBM:	CALL	FLDA		; FAC -= (HL)
+	JP	FSUB
+FDIVM:	CALL	FLDA		; FAC /= (HL)
+	JP	FDIV
+FCMPM:	CALL	FLDA		; compare FAC with (HL)
+	JP	FCMP
+; HL (signed) -> FAC
+SITOF:	BIT	7,H
+	JP	Z,ITOF
+	XOR	A
+	SUB	L
+	LD	L,A
+	SBC	A,A
+	SUB	H
+	LD	H,A
+	CALL	ITOF
+	JP	FNEG
+; Horner: FAC = z; HL = count, coefficients (highest first) -> FAC = the polynomial in z
+POLY:	PUSH	HL
+	LD	HL,MT3
+	CALL	FST		; z
+	POP	HL
+	LD	B,(HL)
+	INC	HL
+	PUSH	BC
+	PUSH	HL
+	CALL	FLD		; the first coefficient
+	POP	HL
+	POP	BC
+POLY1:	DEC	B
+	RET	Z
+	INC	HL
+	INC	HL
+	INC	HL
+	INC	HL
+	INC	HL
+	PUSH	BC
+	PUSH	HL
+	LD	HL,MT3
+	CALL	FMULM
+	POP	HL
+	PUSH	HL
+	CALL	FADDM
+	POP	HL
+	POP	BC
+	JR	POLY1
+
+; ---- SQR(x): Newton's way ----
+FSQR:	CALL	ISZERO
+	RET	Z
+	LD	A,(FACS)
+	OR	A
+	JP	NZ,ERR3
+	LD	HL,MT1
+	CALL	FST		; x
+	LD	HL,(FACE)	; the first guess: the exponent halved
+	SRA	H
+	RR	L
+	INC	HL
+	LD	(FACE),HL
+	LD	HL,MT2
+	CALL	FST
+	LD	B,5		; (the first guess is within a factor of 2: 5 steps reach 32 bits)
+FSQR1:	PUSH	BC
+	LD	HL,MT1
+	CALL	FLD
+	LD	HL,MT2
+	CALL	FDIVM		; x / g
+	LD	HL,MT2
+	CALL	FADDM		; + g
+	LD	HL,(FACE)	; / 2
+	DEC	HL
+	LD	(FACE),HL
+	LD	HL,MT2
+	CALL	FST
+	POP	BC
+	DJNZ	FSQR1
+	LD	HL,MT2
+	JP	FLD
+
+; ---- LN(x) = e * ln 2 + ln m,  m in [1/sqr 2, sqr 2): ln m = 2 (t + t^3/3 + ...), t = (m - 1) / (m + 1) ----
+FLN:	CALL	ISZERO
+	JP	Z,FLNE
+	LD	A,(FACS)
+	OR	A
+	JP	NZ,FLNE
+	CALL	FROUND
+	LD	HL,(FACE)
+	LD	(MEXP),HL
+	LD	HL,0
+	LD	(FACE),HL	; m in [0.5, 1)
+	LD	HL,FSQRH
+	CALL	FCMPM
+	CP	0FFH
+	JR	NZ,FLN1
+	LD	HL,1		; m < 1/sqr 2: m * 2
+	LD	(FACE),HL
+	LD	HL,(MEXP)
+	DEC	HL
+	LD	(MEXP),HL
+FLN1:	LD	HL,MT1
+	CALL	FST		; m
+	LD	HL,FONE
+	CALL	FSUBM		; m - 1
+	LD	HL,MT2
+	CALL	FST
+	LD	HL,MT1
+	CALL	FLD
+	LD	HL,FONE
+	CALL	FADDM		; m + 1
+	LD	HL,MT1
+	CALL	FST
+	LD	HL,MT2
+	CALL	FLD
+	LD	HL,MT1
+	CALL	FDIVM		; t
+	LD	HL,MT2
+	CALL	FST
+	LD	HL,MT2
+	CALL	FMULM		; t^2
+	LD	HL,PLN
+	CALL	POLY
+	LD	HL,MT2
+	CALL	FMULM		; * t
+	CALL	ISZERO
+	JR	Z,FLNB
+	LD	HL,(FACE)	; * 2
+	INC	HL
+	LD	(FACE),HL
+FLNB:	LD	HL,MT1
+	CALL	FST		; ln m
+	LD	HL,(MEXP)
+	CALL	SITOF
+	LD	HL,FLN2
+	CALL	FMULM
+	LD	HL,MT1
+	JP	FADDM
+FLNE:	LD	A,2
+	JP	BERROR
+FLOG:	CALL	FLN
+	LD	HL,FLN10I
+	JP	FMULM
+
+; ---- EXP(x) = 2^n * 2^f: y = x / ln 2, n = INT(y), 2^f = exp(f ln 2) by its series ----
+FEXP:	LD	HL,FEXPMX
+	CALL	FCMPM
+	CP	1
+	JP	Z,FSTOV		; too big: Error 2
+	LD	HL,FEXPMN
+	CALL	FCMPM
+	CP	0FFH
+	JP	Z,FZERO		; too small: 0
+	LD	HL,FLOG2E
+	CALL	FMULM		; y
+	LD	HL,MT1
+	CALL	FST
+	CALL	FINT		; n
+	LD	HL,MT2
+	CALL	FST
+	CALL	FTOI
+	LD	(MEXP),HL
+	LD	HL,MT1
+	CALL	FLD
+	LD	HL,MT2
+	CALL	FSUBM		; f
+	LD	HL,FLN2
+	CALL	FMULM		; z
+	LD	HL,PEXP
+	CALL	POLY		; e^z
+	CALL	FROUND
+	LD	HL,(FACE)
+	LD	DE,(MEXP)
+	ADD	HL,DE
+	LD	(FACE),HL
+	JP	FRANGE
+
+; ---- SIN, COS, TAN ----
+FCOS:	LD	HL,FPI2
+	CALL	FADDM
+FSIN:	LD	A,(FACS)	; 0 <= x < 6: INT(x / 2 pi) is 0, so x as stored (2026-12-02: faster, the same bits)
+	OR	A
+	JR	NZ,FSINF
+	LD	HL,F6
+	CALL	FCMPM
+	CP	0FFH
+	JR	NZ,FSINF
+	LD	HL,MT1
+	CALL	FST
+	LD	HL,MT1
+	CALL	FLD
+	JR	FSINR
+FSINF:	LD	HL,MT1		; x - INT(x / 2 pi) * 2 pi
+	CALL	FST
+	LD	HL,F2PII
+	CALL	FMULM
+	CALL	FINT
+	LD	HL,F2PI
+	CALL	FMULM
+	LD	HL,MT2
+	CALL	FST
+	LD	HL,MT1
+	CALL	FLD
+	LD	HL,MT2
+	CALL	FSUBM		; r in [0, 2 pi)
+FSINR:	XOR	A
+	LD	(MSGN),A
+	LD	HL,FPI
+	CALL	FCMPM
+	CP	1
+	JR	NZ,FSIN1
+	LD	HL,FPI		; r > pi: r - pi, minus
+	CALL	FSUBM
+	LD	A,1
+	LD	(MSGN),A
+FSIN1:	LD	HL,FPI2
+	CALL	FCMPM
+	CP	1
+	JR	NZ,FSIN2
+	CALL	FNEG		; r > pi / 2: pi - r
+	LD	HL,FPI
+	CALL	FADDM
+FSIN2:	LD	HL,MT1
+	CALL	FST
+	LD	HL,MT1
+	CALL	FMULM		; r^2
+	LD	HL,PSIN
+	CALL	POLY
+	LD	HL,MT1
+	CALL	FMULM
+	LD	A,(MSGN)
+	OR	A
+	RET	Z
+	JP	FNEG
+FTAN:	LD	HL,MT4
+	CALL	FST
+	CALL	FSIN
+	LD	HL,MT5
+	CALL	FST
+	LD	HL,MT4
+	CALL	FLD
+	CALL	FCOS
+	LD	HL,MT4
+	CALL	FST
+	LD	HL,MT5
+	CALL	FLD
+	LD	HL,MT4
+	CALL	FLDA
+	CALL	ISZERO
+	JP	FDIV
+
+; ---- ATN(x) ----
+FATN:	LD	A,(FACS)
+	LD	(MSGN),A
+	XOR	A
+	LD	(FACS),A
+	LD	(MFLG),A
+	LD	HL,FONE		; x > 1: 1 / x (and pi / 2 - the result)
+	CALL	FCMPM
+	CP	1
+	JR	NZ,FATN1
+	CALL	FTOA
+	LD	HL,FONE
+	CALL	FLD
+	CALL	FDIV
+	LD	A,1
+	LD	(MFLG),A
+FATN1:	LD	HL,FTAN15	; x > tan 15: (x sqr 3 - 1) / (x + sqr 3) (and pi / 6 + the result)
+	CALL	FCMPM
+	CP	1
+	JR	NZ,FATN2
+	LD	HL,MT1
+	CALL	FST
+	LD	HL,FSQR3
+	CALL	FMULM
+	LD	HL,FONE
+	CALL	FSUBM
+	LD	HL,MT2
+	CALL	FST
+	LD	HL,MT1
+	CALL	FLD
+	LD	HL,FSQR3
+	CALL	FADDM
+	LD	HL,MT1
+	CALL	FST
+	LD	HL,MT2
+	CALL	FLD
+	LD	HL,MT1
+	CALL	FDIVM
+	LD	A,(MFLG)
+	OR	2
+	LD	(MFLG),A
+FATN2:	LD	HL,MT1
+	CALL	FST
+	LD	HL,MT1
+	CALL	FMULM
+	LD	HL,PATN
+	CALL	POLY
+	LD	HL,MT1
+	CALL	FMULM
+	LD	A,(MFLG)
+	BIT	1,A
+	JR	Z,FATN3
+	LD	HL,FPI6
+	CALL	FADDM
+FATN3:	LD	A,(MFLG)
+	BIT	0,A
+	JR	Z,FATN4
+	CALL	FNEG
+	LD	HL,FPI2
+	CALL	FADDM
+FATN4:	LD	A,(MSGN)
+	OR	A
+	RET	Z
+	JP	FNEG
+
+; ---- RND(x): x > 0: the next number, the fraction of the last one x 23 (the product rounded to the 32-bit mantissa, as
+;   MZ-1Z001's numbers fit, found from its RND(1)s: basic2k/NOTES.md); x <= 0: start again at 0.20298827 (also at the start;
+;   RUN, CLR and NEW keep it) ----
+RNDRST:	LD	HL,FRNDS
+	LD	DE,RNDST
+	LD	BC,5
+	LDIR
+	RET
+FRND:	CALL	ISZERO
+	JR	Z,FRND0
+	LD	A,(FACS)
+	OR	A
+	JR	Z,FRND1
+FRND0:	CALL	RNDRST
+	LD	HL,FRNDS
+	JP	FLD
+FRND1:	LD	HL,RNDST
+	CALL	FLD
+	LD	HL,F23
+	CALL	FMULM
+	LD	HL,RNDST	; rounded as stored
+	CALL	FST
+	LD	HL,RNDST
+	CALL	FLD
+	CALL	FINT
+	CALL	FNEG
+	LD	HL,RNDST
+	CALL	FADDM		; x 23 - INT(x 23)
+	LD	HL,RNDST
+	JP	FST
+
+; ---- x ^ y (FAC = x, ARG = y) ----
+FPOW:	CALL	ISZERO
+	RET	Z		; 0 ^ y = 0 (MZ-1Z001: 0^0 is 0 too)
+	LD	HL,MT4
+	PUSH	HL
+	CALL	FSWAP
+	POP	HL
+	CALL	FST		; y
+	CALL	FSWAP		; FAC = x
+	XOR	A
+	LD	(MSGN),A
+	LD	A,(FACS)
+	OR	A
+	JR	Z,FPOW2
+	; x < 0: y must be whole; the sign by y's oddness
+	XOR	A
+	LD	(FACS),A
+	LD	HL,MT5
+	CALL	FST		; |x|
+	LD	HL,MT4
+	CALL	FLD
+	CALL	FTOA
+	CALL	FINT
+	CALL	FCMP
+	OR	A
+	JP	NZ,ERR3
+	LD	HL,MT4
+	CALL	FLD
+	CALL	FTOI
+	LD	A,L
+	AND	1
+	LD	(MSGN),A
+	LD	HL,MT5
+	CALL	FLD
+FPOW2:	CALL	FLN
+	LD	HL,MT4
+	CALL	FMULM
+	CALL	FEXP
+	LD	A,(MSGN)
+	OR	A
+	RET	Z
+	JP	FNEG
+
+	INCLUDE	"const.inc"
+
+; ---- the functions in expressions: NARG, then the routine (IX), kept in range ----
+FNM:	PUSH	IX		; the argument may call another of these (SQR(RND(1)*15), SIN(COS(X))): IX kept
+	CALL	NARG
+	POP	IX
+	PUSH	HL
+	LD	HL,FNM1
+	PUSH	HL
+	JP	(IX)
+FNM1:	CALL	FROUND
+	CALL	FRANGE
+	POP	HL
+	XOR	A
+	LD	(VALTYP),A
+	RET
+FNRND:	LD	IX,FRND
+	JR	FNM
+FNSIN:	LD	IX,FSIN
+	JR	FNM
+FNCOS:	LD	IX,FCOS
+	JR	FNM
+FNTAN:	LD	IX,FTAN
+	JR	FNM
+FNATN:	LD	IX,FATN
+	JR	FNM
+FNEXP:	LD	IX,FEXP
+	JR	FNM
+FNLOG:	LD	IX,FLOG
+	JR	FNM
+FNLN:	LD	IX,FLN
+	JR	FNM
+FNSQR:	LD	IX,FSQR
+	JR	FNM

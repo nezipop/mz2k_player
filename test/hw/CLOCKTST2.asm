@@ -1,0 +1,255 @@
+; CLOCKTST2.asm -- the length of one E5h tick (8253 ch1 mode 2), with each change read twice.
+;   key 1: read E5h straight; key 2: latch ch1 (E7h <- 40h) before each read.  Both stop at 1920 ticks.
+;   A tick is counted only when the new value is the next one (5,4,3,2,1,5..) and reads the same twice.
+;   Other changes are counted as BAD READS and not as ticks.  1920 ticks: 60.0 s = 31.25 ms, 62.9 s = 32.77 ms.
+	ORG	0000h
+	NOP
+	JR	START
+	DS	5
+	DS	8 * 7
+
+START:
+	DI
+	LD	SP, 0C000h
+	CALL	INIT2000
+	LD	A, 40
+	CALL	WIDTH
+	CALL	INIT_KEY
+	CALL	ENABLE_TEXT_VRAM_ADDR
+	CALL	CLS
+	LD	HL, HELP
+HELP_LOOP:
+	LD	A, (HL)
+	CP	0FFh
+	JR	Z, HELP_END
+	LD	D, A
+	INC	HL
+	LD	E, (HL)
+	INC	HL
+	CALL	CURSOR
+	CALL	PRINT_MSG
+HELP_SKIP:
+	LD	A, (HL)
+	INC	HL
+	OR	A
+	JR	NZ, HELP_SKIP
+	JR	HELP_LOOP
+HELP_END:
+	CALL	DISABLE_VRAM_ADDR
+	;
+	LD	A, 24h
+	OUT	(0E7h), A
+	LD	A, 4
+	OUT	(0E4h), A
+	LD	A, 54h
+	OUT	(0E7h), A
+	LD	A, 5
+	OUT	(0E5h), A
+WAITKEY:
+	CALL	GET_KEY
+	OR	A
+	JR	Z, WAITKEY
+	LD	B, A
+RELEASE:
+	CALL	GET_KEY
+	OR	A
+	JR	NZ, RELEASE
+	XOR	A
+	LD	(MODE), A
+	LD	A, B
+	CP	'1'
+	JR	Z, GO
+	CP	'2'
+	JR	NZ, WAITKEY
+	LD	A, 1
+	LD	(MODE), A
+GO:
+	LD	HL, 1920
+	LD	(TARGET), HL
+	LD	HL, 0
+	LD	(TOTAL), HL
+	LD	(GLITCH), HL
+	CALL	SHOWMODE
+	; a stable first value
+FIRST:
+	CALL	READ5
+	LD	D, A
+	CALL	READ5
+	CP	D
+	JR	NZ, FIRST
+	LD	(PREV), A
+COUNT_LOOP:
+	LD	BC, 0FFFFh
+	LD	A, (PREV)
+	LD	D, A
+POLL:
+	CALL	READ5
+	CP	D
+	JR	NZ, CHANGED
+	DEC	BC
+	LD	A, B
+	OR	C
+	JR	NZ, POLL
+	JP	NOTICK
+CHANGED:
+	LD	E, A			; E = the new value
+	CALL	READ5			; read again: the same value?
+	CP	E
+	JR	NZ, GLITCHED		; not stable: a bad read, keep PREV
+	LD	A, D			; expected = PREV - 1, or 5 after 1
+	DEC	A
+	JR	NZ, EXP_OK
+	LD	A, 5
+EXP_OK:
+	CP	E
+	JR	Z, GOOD
+	; stable but not the next value: count as a glitch, take it as the new base, no tick
+	LD	A, E
+	LD	(PREV), A
+GLITCHED:
+	LD	HL, (GLITCH)
+	INC	HL
+	LD	(GLITCH), HL
+	JR	COUNT_LOOP
+GOOD:
+	LD	A, E
+	LD	(PREV), A
+	LD	HL, (TOTAL)
+	INC	HL
+	LD	(TOTAL), HL
+	LD	A, L
+	AND	3
+	JR	NZ, CHK_END
+	CALL	SHOWTOTAL
+CHK_END:
+	LD	HL, (TOTAL)
+	LD	DE, (TARGET)
+	OR	A
+	SBC	HL, DE
+	JR	C, COUNT_LOOP
+	CALL	SHOWTOTAL
+	LD	HL, MSG_STOP
+	JR	SHOWMSG
+; read E5h: MODE 0 = straight, MODE 1 = latch first (E7h <- 40h)
+READ5:
+	LD	A, (MODE)
+	OR	A
+	JR	Z, R_DIRECT
+	LD	A, 40h
+	OUT	(0E7h), A
+R_DIRECT:
+	IN	A, (0E5h)
+	RET
+SHOWMODE:
+	CALL	ENABLE_TEXT_VRAM_ADDR
+	LD	D, 12
+	LD	E, 14
+	CALL	CURSOR
+	LD	HL, MSG_M1
+	LD	A, (MODE)
+	OR	A
+	JR	Z, SM1
+	LD	HL, MSG_M2
+SM1:
+	CALL	PRINT_MSG
+	CALL	DISABLE_VRAM_ADDR
+	RET
+NOTICK:
+	LD	HL, MSG_NOTICK
+SHOWMSG:
+	PUSH	HL
+	CALL	ENABLE_TEXT_VRAM_ADDR
+	LD	D, 14
+	LD	E, 2
+	CALL	CURSOR
+	POP	HL
+	CALL	PRINT_MSG
+	CALL	DISABLE_VRAM_ADDR
+HALTLOOP:
+	JR	HALTLOOP
+
+; the count and the glitches in hex
+SHOWTOTAL:
+	PUSH	AF
+	PUSH	BC
+	PUSH	DE
+	PUSH	HL
+	LD	HL, (TOTAL)
+	LD	DE, HEXBUF
+	LD	A, H
+	CALL	HEX2
+	LD	A, L
+	CALL	HEX2
+	CALL	ENABLE_TEXT_VRAM_ADDR
+	LD	D, 12
+	LD	E, 2
+	CALL	CURSOR
+	LD	HL, HEXBUF
+	CALL	PRINT_MSG
+	LD	HL, (GLITCH)
+	LD	DE, HEXBUF
+	LD	A, H
+	CALL	HEX2
+	LD	A, L
+	CALL	HEX2
+	LD	D, 13
+	LD	E, 2
+	CALL	CURSOR
+	LD	HL, MSG_GL
+	CALL	PRINT_MSG
+	LD	HL, HEXBUF
+	CALL	PRINT_MSG
+	CALL	DISABLE_VRAM_ADDR
+	POP	HL
+	POP	DE
+	POP	BC
+	POP	AF
+	RET
+;
+HEX2:
+	PUSH	AF
+	RRCA
+	RRCA
+	RRCA
+	RRCA
+	CALL	HEX1
+	POP	AF
+HEX1:
+	AND	0Fh
+	ADD	A, '0'
+	CP	'9' + 1
+	JR	C, HEX1_OK
+	ADD	A, 7
+HEX1_OK:
+	LD	(DE), A
+	INC	DE
+	RET
+
+TARGET:	DW	0
+TOTAL:	DW	0
+PREV:	DB	0
+MODE:	DB	0
+GLITCH:	DW	0
+MSG_GL:	DB	"BAD READS ", 0
+MSG_M1:	DB	"(1: STRAIGHT)", 0
+MSG_M2:	DB	"(2: LATCHED)", 0
+HEXBUF:	DB	"0000", 0
+MSG_STOP:	DB	"STOP !  (STOP THE STOPWATCH)", 0
+MSG_NOTICK:	DB	"NO TICK (E5H DID NOT CHANGE)", 0
+
+HELP:
+	DB	1, 2, "MZ CLOCK TEST 2 (E5H, CHECKED READS)", 0
+	DB	3, 2, "1: 1920 TICKS, READ E5H STRAIGHT", 0
+	DB	4, 2, "2: 1920 TICKS, LATCH THEN READ", 0
+	DB	6, 2, "PRESS KEY + START STOPWATCH TOGETHER", 0
+	DB	7, 2, "WHEN STOP APPEARS, STOP THE WATCH", 0
+	DB	9, 2, "1920 TICKS:  60.0S=31.25MS 62.9S=32.77", 0
+	DB	10, 2, "MS           64.9S=33.8MS", 0
+	DB	12, 0, " ", 0
+	DB	0FFh
+
+INCLUDE "INIT2000.asm"
+INCLUDE "TEXT.asm"
+INCLUDE "KEYBOARD.asm"
+
+	END	0000h

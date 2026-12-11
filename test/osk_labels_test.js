@@ -1,0 +1,55 @@
+// osk_labels_test.js -- the screen keyboard's 文字 face: each key shows what SHIFT makes small (1 !, A a, 8 ( ...);
+//   after カナ the kana big and the small kana of SHIFT; カナ again, CR: back; GRPH: the graphic characters (pictures).  And choosing the MZ-80B makes the
+//   monitor green; back to the MZ-2000, the monitor chosen before (2026-12-02, the author)
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromium } = require(process.env.PW || '/opt/npm-tools/node_modules/playwright');
+const root = path.join(__dirname, '..', 'web');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/, '/index.html')); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
+let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + m); };
+srv.listen(0, async () => {
+  const port = srv.address().port, errs = [];
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const ctx = await b.newContext({ viewport: { width: 430, height: 900 }, isMobile: true, hasTouch: true }), p = await ctx.newPage();
+  p.on('pageerror', e => errs.push(String(e)));
+  await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(600);
+  await p.click('#b2kBoot2'); await p.waitForTimeout(300); await p.click('.go').catch(() => {}); await p.waitForTimeout(2500);
+  await p.click('#oskBtn'); await p.waitForTimeout(400);
+  await p.evaluate(() => [...document.querySelectorAll('#osk .tabs button')].find(x => x.textContent === '文字').click()); await p.waitForTimeout(300);
+  const lab = () => p.evaluate(() => ['1', 'A', ',', '8', 'E', '['].map(n => document.querySelector('#osk .pane.show .k.ch[data-n="' + CSS.escape(n) + '"]').textContent).join(' '));
+  const tap = async n => { const bb = await p.locator('#osk .pane.show .k[data-n="' + n + '"]').first().boundingBox(); await p.mouse.move(bb.x + 5, bb.y + 5); await p.mouse.down(); await p.waitForTimeout(80); await p.mouse.up(); await p.waitForTimeout(400); };
+  const NORMAL = '1! Aa ,< 8( Ee [{', KANA = 'ヌ  チ  ネ  ユュ イィ ゜「';
+  let l = await lab(); ok(l === NORMAL, '文字: SHIFT\'s characters small: ' + l);
+  await tap('カナ'); l = await lab(); ok(l === KANA, 'カナ: the kana: ' + l);
+  await tap('A'); await tap('CR'); l = await lab(); ok(l === NORMAL, 'CR: back: ' + l);
+  await tap('カナ'); await tap('カナ'); l = await lab(); ok(l === NORMAL, 'カナ twice: back: ' + l);
+  await tap('カナ'); await tap('GRPH');
+  const g = await p.evaluate(() => ['A', '1', 'H', '/'].map(n => { const k = document.querySelector('#osk .pane.show .k.ch[data-n="' + CSS.escape(n) + '"]'); return [k.querySelectorAll('.gl img').length, k.querySelectorAll('.kn img').length]; }));
+  ok(JSON.stringify(g) === '[[1,1],[0,1],[1,1],[1,0]]', 'カナ then GRPH: graphic characters (A both, 1 SHIFT only, H both, / plain only): ' + JSON.stringify(g));
+  await p.locator('#osk').screenshot({ path: require('os').tmpdir() + '/osk_grph.png' });
+  await tap('GRPH'); l = await lab(); ok(l === NORMAL, 'GRPH again: back: ' + l);
+  // the monitor follows the machine
+  const mon = () => p.evaluate(() => document.getElementById('monitor').value);
+  const model = v => p.evaluate(v => { const s = document.getElementById('model'); s.value = v; s.dispatchEvent(new Event('change')); }, v).then(() => p.waitForTimeout(500));
+  const m0 = await mon(); await model('mz80b'); const m1 = await mon(); await model('mz2000'); const m2 = await mon();
+  ok(m0 === 'color' && m1 === 'green' && m2 === 'color', `the monitor: ${m0} -> MZ-80B ${m1} -> MZ-2000 ${m2}`);
+  await model('mz80b'); await p.evaluate(() => { const s = document.getElementById('monitor'); s.value = 'color'; s.dispatchEvent(new Event('change')); });
+  await model('mz2000'); ok(await mon() === 'color', 'chosen by hand on the MZ-80B: kept');
+  // the MZ-80K is green too (作者, 2026-12-11); back to the MZ-2000 / 700 brings the monitor chosen before
+  await model('mz80k'); const k1 = await mon(); await model('mz2000'); const k2 = await mon();
+  ok(k1 === 'green' && k2 === 'color', `the monitor: MZ-2000 color -> MZ-80K ${k1} -> MZ-2000 ${k2}`);
+  await model('mz700'); await model('mz80k'); const k3 = await mon(); await model('mz700'); const k4 = await mon();
+  ok(k3 === 'green' && k4 === 'color', `the monitor: MZ-700 -> MZ-80K ${k3} -> MZ-700 ${k4}`);
+  await model('mz80b'); await p.evaluate(() => { const s = document.getElementById('monitor'); s.value = 'color'; s.dispatchEvent(new Event('change')); });
+  await model('mz80k'); const k5 = await mon(); await model('mz80b'); const k6 = await mon(); await model('mz2000'); const k7 = await mon();
+  ok(k5 === 'green' && k6 === 'green' && k7 === 'color', `the monitor: MZ-80B (color by hand) -> MZ-80K ${k5} -> MZ-80B ${k6} -> MZ-2000 ${k7}`);
+  await model('mz80k'); await p.evaluate(() => { const s = document.getElementById('monitor'); s.value = 'color'; s.dispatchEvent(new Event('change')); });
+  await model('mz2000'); const k8 = await mon(); await model('mz80k'); const k9 = await mon();
+  ok(k8 === 'color' && k9 === 'green', `chosen by hand on the MZ-80K: kept (${k8}), green again on the next switch to it (${k9})`);
+  const px = await p.evaluate(() => { const out = new Uint32Array(640 * 400); mz.render400(out, null, document.getElementById('monitor').value); return Array.from(new Set(out)).map(v => (v >>> 0).toString(16)); });
+  ok(px.includes('ff33ff66') && !px.includes('ffffffff'), 'the MZ-80K draws in green: ' + px.join());
+  ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  console.log(bad ? 'OSK LABELS: ' + bad + ' FAILED' : 'OSK LABELS OK');
+  await b.close(); srv.close(); process.exit(bad ? 1 : 0);
+});

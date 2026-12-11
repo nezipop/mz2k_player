@@ -1,0 +1,76 @@
+# The checks that need nothing private (test/ci.sh): on every pull request (not drafts), and by hand (Actions -> tests -> Run).
+#   No Sharp ROM or received software is here, so the tests that need them skip themselves; 2K BASIC's tapes come from
+#   the copy the page carries (tools/ci_basic_out.js).  Chrome is the runner's own; Playwright drives it.
+#
+# Minutes (the free plan has 2,000 a month): a push to main does NOT run the tests again -- the pull request it came from
+#   already ran them on the same code.  A manual run tests main in full.  A newer push to a pull request cancels the run
+#   still going for it.  A draft pull request runs nothing until it is marked ready.
+# Speed: the tests are split into groups (tools/ci_plan.js).  A pull request runs only the groups its changed files need,
+#   packed into a few jobs of about 8 minutes ("shards"), because every job is billed rounded up to a whole minute.
+#   tools/check_public.js (no ROM/software in web/) runs in the plan job every time.
+#   This is a private repository on the free plan, so GitHub offers no required checks: nothing here blocks a merge.
+name: tests
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: No ROM or received software in web/
+        run: node tools/check_public.js
+      - id: p
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            git diff --name-only "origin/${{ github.base_ref }}...HEAD" > /tmp/changed.txt
+            echo "changed files:"; cat /tmp/changed.txt
+            g=$(node tools/ci_plan.js shards < /tmp/changed.txt)
+          else
+            g=$(node tools/ci_plan.js shards all)
+          fi
+          echo "jobs to run: $g"
+          echo "shards=$g" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: plan
+    if: needs.plan.outputs.shards != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.shards) }}
+    name: run (${{ matrix.group }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright (the tests look for it under /opt/npm-tools or /opt/node-tools)
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm install --no-audit --no-fund playwright@1.63.0 > /dev/null
+          for d in /opt/npm-tools /opt/node-tools; do sudo mkdir -p $d/node_modules && sudo ln -sfn /tmp/pw/node_modules/playwright $d/node_modules/playwright; done
+          google-chrome --version
+      - name: Tests (${{ matrix.group }})
+        run: CI_GROUP=${{ matrix.group }} sh test/ci.sh
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-${{ matrix.group }}
+          path: test/ci-logs/
+

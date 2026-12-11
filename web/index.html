@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#0e1013">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MZ-2K">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>MZ-2K Player — MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</title>
+<meta name="description" content="MZ-2K Player: シャープ MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 のディスク・テープをブラウザで動かすプレイヤー。ROM は手持ちのものを読み込む形。BASIC(MZ-1Z001)のプログラムは付属の 2K BASIC でも動く。">
+<style>
+  :root { --bg: #0e1013; --panel: #171a1f; --line: #2a2f37; --ink: #e8e8e8; --dim: #9aa3ad; --acc: #7be0a0; --on: #2f7d4f; }
+  * { box-sizing: border-box; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  header { display: flex; align-items: baseline; gap: 4px 12px; padding: 6px 14px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header h1 small { font-size: 12px; font-weight: normal; opacity: .75; margin-left: .4em; display: inline-block; }
+  /* the machines' names: the short form ('80K / 700 / ...', without 'MZ-') where the long one would push 使い方 to a second line
+     (one line from 670 px in Chrome; 700 leaves room for wider fonts).  Below 601 px the subtitle is hidden (phones). */
+  header h1 small .tShort { display: none; }
+  @media (max-width: 699px) { header h1 small .tLong { display: none; } header h1 small .tShort { display: inline; } }
+  header small { color: var(--dim); font-size: 12px; line-height: 1.4; }
+  main { max-width: 1320px; margin: 0 auto; padding: 0 12px 40px; }
+  #screenWrap { position: relative; background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  /* the screen's height is kept so that it and the button row under it fit in the window (--reserve: the heights above
+     and below it, set by ui.js; a notebook's Chrome, 2026-12-02); never under 320 px wide.  Not with the screen keyboard */
+  #screenWrap { width: max(320px, min(100%, calc((100dvh - var(--reserve, 0px)) * 4 / 3))); margin: 0 auto; }
+  #screenWrap.dots { width: max(320px, min(100%, calc((100dvh - var(--reserve, 0px)) * 16 / 10))); }
+  @media (pointer: coarse) { body.oskOn #screenWrap { width: auto; } }   /* (a mouse PC keeps the fitted size: ui.js adds the keyboard's height to --reserve) */
+  #screen { display: block; width: 100%; aspect-ratio: 4 / 3; image-rendering: auto; outline: none; }
+  #screenWrap.dots #screen { aspect-ratio: 16 / 10; }
+  #screenWrap:fullscreen { width: 100vw !important; height: 100vh; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; display: flex; align-items: center; justify-content: center; }
+  #screenWrap:-webkit-full-screen { width: 100vw !important; height: 100vh; margin: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+  #screenWrap:fullscreen #screen { flex: none; }
+  #fsBtn[hidden] { display: none !important; }
+  #screenWrap:fullscreen #toast { position: absolute; bottom: 18px; }
+  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; background: rgba(0,0,0,.72); padding: 20px; }
+  #msg[hidden] { display: none; }
+  /* the machine's picture (img/machine/), on the screen until the MZ is first powered on (ui.js showArt) */
+  /*   half the screen's width and height, in the middle (the author, 2026-12-04: the whole screen was too large) */
+  #machineArt { position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; object-fit: contain; pointer-events: none; }
+  #machineArt[hidden] { display: none; }
+  /*   for 3 s after 機種 is changed while running: over the running screen, black around it, then fading out */
+  #machineArt.flash { background: #000; box-shadow: 0 0 0 100vmax #000; opacity: 1; transition: opacity .5s; }
+  #machineArt.flash.fade { opacity: 0; }
+  #screenWrap.art #msg { background: none; align-items: flex-end; padding-bottom: 5%; }
+  #greenNote { position: absolute; left: 8px; right: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; background: rgba(24,26,30,.92); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+  #greenNote[hidden] { display: none; }
+  #autoNote { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; background: rgba(24,26,30,.92); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+  #autoNote[hidden] { display: none; }
+  #greenNote .gnActs { display: flex; gap: 6px; }
+  #msg .go b { display: block; font-size: 24px; color: var(--acc); }
+  #msg .go b span { color: inherit; }
+  #msg .go .touch { display: none; }
+  /* a finger (2026-12-06): "タップ", no "any key"; and the picture up, so that the words do not lie over it */
+  @media (pointer: coarse) {
+    #msg .go .pc { display: none; } #msg .go b .touch { display: inline; }
+    #screenWrap.art #machineArt { top: 4%; height: 41%; }
+  }
+  #msg .go span { color: var(--dim); }
+  #msg .go .resume { display: block; margin: 14px auto 0; padding: 8px 14px; font-size: 15px; }
+  #msg .go .resume { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* a long name: one line, not a taller block */
+  #msg .go .resume small { display: block; font-size: 11px; color: var(--dim); margin-top: 2px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+  .card h2 { font-size: 13px; color: var(--dim); margin: 0 0 6px; font-weight: 600; }
+  .bar.main { gap: 8px 12px; }
+  .bar .grp { display: flex; align-items: center; gap: 8px; }
+  .bar .sel { display: flex; align-items: center; gap: 5px; color: var(--dim); font-size: 12px; } .bar .sel select { font-size: 14px; color: var(--ink); }
+  button.danger { margin-left: auto; border-color: #7a3b3b; color: #ffb4b4; } button.danger:hover { border-color: #c25b5b; background: #3a2226; }
+  .barLabel { color: var(--dim); font-size: 12px; min-width: 3.5em; }
+  button, select, label.btn { background: #222832; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover, label.btn:hover { border-color: #5a6575; }
+  button.on, select.on { background: var(--on); border-color: #3f9a64; }
+  /* paused: shown only outside the MZ's screen (the screen itself stays as it is, for screenshots) */
+  button.pauseOn, #osk .k.pauseOn { background: #5a4a12; border-color: #e0b830; color: #ffe27a; }
+  #screenWrap.paused { border-color: #e0b830; box-shadow: 0 0 0 2px #e0b830; }
+  #pauseBadge { color: #ffe27a; background: #3d3410; border: 1px solid #e0b830; border-radius: 6px; padding: 1px 8px; font-size: 13px; margin-left: auto; }
+  #pauseBadge[hidden] { display: none; }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #222832; border: 1px solid #5a6575; border-radius: 8px; padding: 8px 14px; z-index: 20; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+  #toast[hidden] { display: none; }
+  .srow { display: grid; grid-template-columns: 96px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #20252c; }
+  .srow:first-of-type { border-top: 0; }
+  .srow .thumb { width: 96px; aspect-ratio: 8 / 5; background: #000; border: 1px solid var(--line); border-radius: 4px; display: block; object-fit: fill; }
+  .srow .thumb.none { display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 11px; }
+  .srow .info { min-width: 0; color: var(--dim); font-size: 13px; }
+  .srow .info b { color: var(--ink); font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .srow .acts button { padding: 4px 8px; font-size: 13px; }
+  @media (max-width: 600px) { .srow { grid-template-columns: 96px 1fr; } .srow .acts { grid-column: 1 / -1; justify-content: flex-start; }
+    .srow.empty { grid-template-columns: 96px 1fr auto; } .srow.empty .acts { grid-column: auto; } }
+  button:disabled { opacity: .3; cursor: default; }   /* (fainter, 2026-12-06: a disabled button must not look like a pale ordinary one) */
+  /* the sound button is a speaker picture; the volume number sits right of the slider */
+  /* narrow screens (phones): speed / save picture / machine / monitor go behind the … button (2026-12-03, the user's choice A) */
+  .moreBtn { display: none; min-width: 44px; }
+  @media (max-width: 600px) {
+    .moreBtn { display: inline-block; }
+    .bar.main:not(.moreOpen) .moreItem { display: none; }
+  }
+  button.iconBtn { width: 40px; padding: 6px 0; display: inline-flex; align-items: center; justify-content: center; }
+  label.btn.iconBtn { width: 40px; padding: 6px 0; display: inline-flex; align-items: center; justify-content: center; }
+  label.btn.iconBtn svg { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } label.btn.iconBtn svg .body { fill: currentColor; stroke: none; }
+  .iconBtn .lbl { display: none; }
+  button.iconBtn svg { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  button.iconBtn svg .body { fill: currentColor; stroke: none; }
+  .volNum { min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); font-size: 13px; }
+  .grp.muted #vol, .grp.muted .volNum { opacity: .4; }
+  .volMute { display: none; }
+  button.volBtn { min-width: 34px; padding: 0 8px; font-size: 18px; line-height: 1; }
+  summary .sumNote#qNote { flex: 1 1 auto; min-width: 0; }
+  .row { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid #20252c; }
+  .row:first-of-type { border-top: 0; }
+  .row.rom { grid-template-columns: 118px 1fr auto; }
+  .row.rom .name { white-space: normal; }
+  .row.rom > span:first-child { white-space: nowrap; }
+  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+  .row .name b { color: var(--ink); font-weight: 500; }
+  .row .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .row .acts button { padding: 4px 8px; font-size: 13px; }
+  @media (max-width: 600px) {   /* phones: the name on one line, the buttons under it */
+    .row { grid-template-columns: 70px 1fr; }
+    .row.rom { grid-template-columns: 118px 1fr; }
+    .row .acts { grid-column: 1 / -1; justify-content: flex-start; }
+  }
+  .state { display: inline-block; min-width: 3.5em; text-align: center; border-radius: 4px; padding: 0 6px; background: #2a2f37; font-size: 12px; }
+  .state.play { background: var(--on); } .state.rec { background: #9a2f2f; }
+  #drop { position: fixed; inset: 0; background: rgba(40,80,140,.35); border: 4px dashed var(--acc); display: none; align-items: center; justify-content: center; font-size: 22px; z-index: 10; }
+  body.dragging #drop { display: flex; }
+  table.keys { border-collapse: collapse; font-size: 12px; }
+  table.keys td { border: 1px solid #2a2f37; padding: 2px 6px; }
+  details summary { cursor: pointer; color: var(--dim); }
+  /* the screen keyboard (phones): right under the screen */
+  #osk { display: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; margin-top: 8px; }
+  #osk.show { display: block; margin-bottom: 20px; }
+  /* iPhone: no text selection, no long-press menu, no magnifier, no grey flash, no double-tap zoom on the keys and the screen */
+  #osk, #osk *, #screenWrap, #screenWrap * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  button, select { touch-action: manipulation; }
+  #osk .tabs { display: flex; gap: 6px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+  #osk .padTag { margin-left: auto; font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 9px; padding: 1px 8px; }
+  #osk .padTag.author { color: var(--acc); border-color: #3a7a55; } #osk .padTag.own { color: var(--ink); border-color: #5a6575; }
+  #osk .editWrap { margin: -8px 0 20px; } #osk .editWrap .hint { font-size: 12px; color: var(--dim); margin-bottom: 6px; }
+  #osk.editing .pane.show { outline: 2px dashed var(--acc); outline-offset: 4px; border-radius: 8px; }
+  #osk .tabs button { padding: 4px 10px; font-size: 13px; }
+  #osk .hint { color: var(--dim); font-size: 12px; flex: 1 1 200px; }
+  #osk .pane { display: none; } #osk .pane.show { display: block; }
+  #osk .k { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 0; height: 42px; margin: 2px; border: 1px solid #39414d; border-radius: 6px; background: #222832; font-size: 12px; touch-action: none; overflow: hidden; white-space: nowrap; }
+  #osk .k.on { background: var(--on); border-color: #3f9a64; }
+  #osk .line { display: flex; }
+  #osk .k.two { flex-direction: column; line-height: 1.1; } #osk .k .kn { font-size: 10px; color: var(--dim); } #osk .k .kn.fk { font-size: 9px; display: inline-block; white-space: nowrap; transform-origin: center; } #osk.kanaMode .k.ch { color: #ffe9a8; } #osk.kanaMode .k.ch .kn { color: #c9b27a; } #osk .k .gl img { width: 18px; height: 18px; image-rendering: pixelated; display: block; } #osk .k .kn img { width: 11px; height: 11px; image-rendering: pixelated; opacity: .75; display: block; margin: 1px auto 0; }
+  #osk .k.gap { visibility: hidden; }
+  #osk .tenkey { display: flex; align-items: flex-start; margin-top: 6px; } #osk .tenkey .tl { font-size: 11px; color: var(--dim); padding: 14px 6px 0 2px; white-space: nowrap; } #osk .tgrid { flex: 1 1 auto; max-width: 260px; display: grid; grid-template-columns: repeat(4, 1fr); } #osk .tgrid .k.ent { grid-column: 4; grid-row: 3 / span 2; height: auto; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 2px; }
+  #osk .padbox { display: flex; gap: 22px; align-items: center; justify-content: space-between; padding-left: var(--padL, 0px); }
+  #osk .dpad { position: relative; width: var(--pad, 136px); height: var(--pad, 136px); flex: none; border-radius: 50%; background: #1d2229; border: 1px solid #39414d; touch-action: none; }
+  #osk .dpad span { position: absolute; color: var(--dim); font-size: 18px; transform: translate(-50%, -50%); }
+  #osk .dpad.on-u .u, #osk .dpad.on-d .d, #osk .dpad.on-l .l, #osk .dpad.on-r .r { color: var(--acc); }
+  #osk .crosspad { position: relative; flex: none; width: var(--pad, 136px); height: var(--pad, 136px); }
+  #osk .crosspad .k.cr { position: absolute; width: 34%; height: 34%; margin: 0; font-size: 20px; display: flex; align-items: center; justify-content: center; }
+  #osk .crosspad .u { left: 33%; top: 0; } #osk .crosspad .d { left: 33%; bottom: 0; } #osk .crosspad .l { left: 0; top: 33%; } #osk .crosspad .r { right: 0; top: 33%; }
+  #osk .lrpad { display: flex; gap: 8px; flex: none; width: var(--pad, 136px); }
+  #osk .lrpad .k.lr { height: calc(var(--pad, 136px) * 0.66); font-size: 26px; margin: 0; }
+  #osk .side { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(5, 1fr); }
+  #osk .side .k { height: auto; font-size: 14px; }
+  #osk .side .k.vert { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 2px; padding: 0; }
+  #osk .padEdit { margin-left: 0; } #osk .padEdit.on { background: #173326; border-color: var(--acc); }
+  #osk .padbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; } #osk .padbar select, #osk .padbar button { font-size: 13px; } #osk .padSz { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--dim); } #osk .padSz input { width: 110px; }
+  #osk .side.editing .k { border-style: dashed; cursor: pointer; } #osk .k.plus { color: var(--dim); border-color: #2a2f37; } #osk .side.editing .k:not(.plus) { touch-action: none; } #osk .k.drag { z-index: 5; opacity: .85; border-color: var(--acc); }
+  #padPick .szs { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; } #padPick .sz { display: flex; align-items: center; gap: 6px; } #padPick .sz b { min-width: 1.5em; text-align: center; } #padPick .sz button { min-width: 40px; }
+  #padPick { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 21; }
+  #padPick .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; width: calc(100% - 24px); max-width: 560px; max-height: calc(100% - 24px); overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  /* the edit mode on a phone (2026-12-05): the gaps between the keys and the key picker's backdrop do not move the page behind */
+  #osk .side.editing { touch-action: none; }
+  @media (pointer: coarse) { body.pickOpen, html:has(body.pickOpen) { overflow: hidden; } }
+  #padPick p { margin: 0 0 8px; } #padPick .grid { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+  #padPick .grid button { min-width: 44px; padding: 6px 4px; font-size: 13px; } #padPick .grid button.on { background: var(--on); border-color: #3f9a64; }
+  #padPick label { display: block; margin-bottom: 10px; font-size: 13px; } #padPick input { width: 8em; padding: 6px; font: 16px monospace; background: #0e1013; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; }
+  #padPick .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .note { color: var(--dim); font-size: 12px; }
+  .lptOut { max-height: 180px; overflow: auto; background: #0d1014; border: 1px solid #2a2f37; border-radius: 4px; padding: 6px 8px; font-size: 12px; white-space: pre-wrap; margin: 4px 0 8px; }
+  .resetAll { margin-top: 10px; align-items: center; } .resetAll .note { flex: 1 1 240px; }
+  #dlg { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 20; }
+  #dlg[hidden] { display: none; }
+  #dlg .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; max-width: 420px; width: calc(100% - 32px); }
+  #dlg .box p { margin: 0 0 10px; white-space: pre-line; }
+  #dlg input[type=text] { width: 100%; padding: 8px; font: 16px monospace; background: #0e1013; color: var(--ink); border: 1px solid #39414d; border-radius: 6px; margin-bottom: 10px; }
+  #dlg .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  footer { color: var(--dim); font-size: 12px; text-align: center; margin-top: 24px; }
+  footer a { color: var(--dim); }
+  /* links: the browser's dark blue could not be read on the dark page (2026-12-06) */
+  a { color: #8cc4ff; text-underline-offset: 2px; } a:visited { color: #b8a6ff; }
+  details.card > summary { cursor: pointer; }
+  details.card.fold > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; list-style: none; color: var(--ink); }
+  details.card.fold > summary::-webkit-details-marker { display: none; }
+  details.card.fold > summary::before { content: '▶'; color: var(--dim); font-size: 12px; width: 1em; }
+  details.card.fold[open] > summary::before { content: '▼'; }
+  details.card.fold > summary h2 { margin: 0; }
+  details.card.fold[open] > summary { margin-bottom: 8px; }
+  details.card.fold .sumActs { display: flex; gap: 6px; margin-left: auto; }
+  details.card.fold .sumNote { color: var(--dim); font-size: 12px; }
+  /* plan B (2026-12-06): the explaining notes sit behind the header's ?; the file button first, the demos as a strip of pictures,
+     the settings in four parts; on a wide mouse window the screen is on the left and the cards on the right */
+  .why { display: none; } body.whyOn .why { display: block; }
+  #whyBtn[aria-pressed="true"] { background: #243447; border-color: #5a8ab0; }
+  .openBig { display: block; width: 100%; margin: 10px 0; padding: 12px; text-align: center; border: 1px dashed var(--acc); border-radius: 8px; background: var(--panel); color: var(--acc); cursor: pointer; font: inherit; }
+  .openBig b { display: block; font-size: 15px; font-weight: 600; } .openBig small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px; }
+  .demoGroups { display: flex; flex-wrap: wrap; gap: 0 14px; }   /* (by machine, 2026-12-11: the one-demo groups share a line) */
+  .demoGrp { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .demoHead { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; font-size: 13px; color: var(--ink); white-space: nowrap; }
+  .demoHead b { font-weight: 600; } .demoHead small { color: var(--dim); font-size: 11px; }
+  .demoHead .now { font-size: 10px; color: var(--acc); border: 1px solid var(--acc); border-radius: 4px; padding: 0 4px; }
+  .demoStrip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 0 8px; -webkit-overflow-scrolling: touch; }
+  .demoCard { display: block; flex: 0 0 112px; scroll-snap-align: start; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; color: var(--ink); cursor: pointer; text-align: left; }
+  .demoCard img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: #000; }
+  .demoCard span { display: block; padding: 3px 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .demoCard .ver { font-size: 10px; color: var(--dim); }
+  .demoCard:hover, .demoCard:focus-visible { border-color: var(--acc); }
+  details.sub { border-top: 1px solid #20252c; margin-top: 6px; padding-top: 2px; }
+  details.sub > summary { display: flex; align-items: center; gap: 8px; padding: 8px 0; color: var(--ink); list-style: none; }
+  details.sub > summary::-webkit-details-marker { display: none; }
+  details.sub > summary::before { content: '▶'; color: var(--dim); font-size: 11px; width: 1em; }
+  details.sub[open] > summary::before { content: '▼'; }
+  details.sub > .bar:first-of-type { margin-top: 2px; }
+  @media (min-width: 1100px) and (pointer: fine) {
+    main { max-width: 1760px; }
+    #layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 0 20px; align-items: start; }
+    #mainCol, #side { min-width: 0; }
+    #side > :first-child, #side > .card:first-of-type { margin-top: 0; }
+    #side .cols { display: block; }
+    #side .cols .card, #side .cols.folds .card { margin: 10px 0; }
+    #side .cols .row:not(.rom) { grid-template-columns: 70px 1fr; gap: 4px 8px; }
+    #side .cols .row.rom { grid-template-columns: 118px 1fr; }
+    #side .cols .row .acts { grid-column: 1 / -1; justify-content: flex-start; }
+  }
+  /* plan C (2026-12-06): a little air round the screen; on a mouse PC the picture buttons carry their names */
+  #screenWrap { margin-top: 6px; } .bar.main { margin-top: 12px; }
+  input[type=range], input[type=checkbox] { accent-color: var(--acc); }
+  .helpBtn { font-size: 13px; padding: 3px 10px; vertical-align: middle; margin-left: 6px; }
+  code { background: #0e1013; padding: 0 4px; border-radius: 4px; }
+  /* the speed list: a rabbit picture at its left (the number after it: ×1 ... ×16) */
+  select.speedSel { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e8e8e8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='9' cy='6.5' rx='1.7' ry='4'/%3E%3Cellipse cx='15' cy='6.5' rx='1.7' ry='4'/%3E%3Ccircle cx='12' cy='15.5' r='5.5'/%3E%3Cpath d='M10 14.5h.01M14 14.5h.01M11 17.5h2'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: 9px center; background-size: 20px 20px; padding-left: 36px !important; }
+  /* one look for every button (2026-12-04, from the author's phone picture: "the buttons are all different"): the file button
+     (a label) and the buttons share one height, one text position, one corner */
+  button, label.btn { display: inline-flex; align-items: center; justify-content: center; line-height: 1.3; min-height: 34px; text-align: center; }
+  select { line-height: 1.3; min-height: 34px; }
+  /* phones: the button row is a grid of equal cells; the less used ones (behind …) come below, two to a row */
+  @media (max-width: 600px) {
+    .bar.main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+    .bar.main .grp { display: contents; }
+    .bar.main #shot .lbl, .bar.main #fsBtn .lbl { display: inline; margin-left: 6px; }
+    .bar.main button, .bar.main label.btn, .bar.main select { width: 100%; min-height: 44px; height: 44px; padding: 0 6px; margin: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar.main #pause, .bar.main label.btn, .bar.main #oskBtn { grid-column: span 4; }
+    .bar.main #pause { order: 1; } .bar.main label.btn { order: 2; } .bar.main #oskBtn { order: 3; }
+    .bar.main #sound { order: 4; } .bar.main #vol { order: 6; } .bar.main .volNum { display: none; }
+    .bar.main #sound { grid-column: span 2; width: 100%; }
+    .bar.main .volBtn { grid-column: span 2; font-size: 20px; } .bar.main #volDn { order: 5; } .bar.main #volUp { order: 7; }
+    .bar.main #vol { grid-column: span 4; width: 100% !important; align-self: center; margin: 0; }
+    .bar.main #moreBtn { grid-column: span 2; order: 8; min-width: 0; }
+    .bar.main .moreItem { grid-column: span 6; order: 10; }
+    .bar.main #resetBtn { grid-column: span 12; order: 20; margin: 0; }
+    .bar.main label.sel { display: flex; align-items: center; gap: 6px; grid-column: span 6; order: 10; min-width: 0; }
+    .bar.main label.sel select { flex: 1 1 auto; width: auto; min-width: 0; }
+    .card > .bar:has(> .barLabel) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .card > .bar:has(> .barLabel) .barLabel { grid-column: 1 / -1; }
+    .card > .bar:has(> .barLabel) button { width: 100%; min-height: 44px; padding: 0 6px; }
+    details.card.fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+    details.card.fold > summary .sumNote { flex: 1 1 auto; }
+    details.card.fold > summary .sumActs { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 0; }
+    details.card.fold > summary .sumActs button { width: 100%; min-height: 44px; }
+  }
+  /* wide windows (2026-12-04, plan B): the disk and the tape cards stand side by side, and the folded cards two to a row */
+  .cols { display: block; }
+  @media (min-width: 1200px) {
+    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
+    .cols .card { margin: 10px 0; }
+    .cols.folds .card { margin: 0 0 12px; }
+    .cols.folds { margin-top: 12px; }
+  }
+  /* plan C: in one-column windows the disk / tape rows are a table, label | name | buttons, with the buttons close to the name
+     (the same column widths in every row), not pushed to the far right edge; the tape's state badge stays beside its label */
+  @media (min-width: 601px) and (max-width: 1199px) {
+    .cols .row:not(.rom) { grid-template-columns: 7.5em 15em auto; justify-content: start; gap: 8px 14px; }
+    .cols .row:not(.rom) .acts { justify-content: flex-start; }
+  }
+  .cols .row:not(.rom) > span:first-child { white-space: nowrap; }
+  @media (min-width: 1200px) { .cols .row:not(.rom) { grid-template-columns: 7.5em minmax(2.5em, 1fr) auto; } }
+  /* PC (2026-12-04, plan A): the buttons under the screen are grouped, with a thin line between the groups, all one height;
+     the reset sits at the right end of the same row; the state card comes below the buttons */
+  @media (min-width: 601px) {
+    .bar.main { gap: 8px 0; margin: 10px 0 6px; padding: 6px 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .bar.main .grp { gap: 6px; padding: 0 12px; border-left: 1px solid var(--line); min-height: 40px; }
+    .bar.main .grp:first-child { padding-left: 4px; border-left: 0; }
+    .bar.main button, .bar.main select, .bar.main label.btn { height: 36px; min-height: 36px; padding: 0 12px; }
+    .bar.main button.iconBtn, .bar.main label.btn.iconBtn { width: 40px; padding: 0; } .bar.main button.volBtn { width: 36px; min-width: 36px; padding: 0; }
+    .bar.main #vol { width: 100px !important; }
+    .bar.main .volNum { min-width: 2.4em; text-align: center; }
+    .bar.main button.danger { margin-left: auto; padding: 0 14px; }
+    .bar.main .grp:last-of-type { padding-right: 14px; }
+  }
+  /* the 実機 face (PC with a mouse): the real MZ-2000 keyboard, flat keys (the width is the real one, the height lower) */
+  #osk .tabReal { display: none; }
+  @media (pointer: fine) { #osk .tabReal { display: inline-block; } #osk .tabTouch { display: none; } }
+  .realKb { display: grid; grid-template-columns: repeat(206, minmax(0, 1fr)); grid-auto-rows: 34px; gap: 3px 0; margin-top: 4px; }
+  #osk .realKb .k { position: relative; flex: none; margin: 0 1px; padding: 0; height: auto; min-height: 0; font-size: 13px; }
+  #osk .realKb .rm { font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; }
+  #osk .realKb .wd .rm { font-size: 11px; font-weight: 500; }
+  #osk .realKb .two2 .rm { white-space: pre; font-size: 9px; line-height: 1.15; font-weight: 500; text-align: center; }
+  #osk .realKb .rt { position: absolute; top: 1px; left: 4px; font-size: 9px; line-height: 1; color: var(--dim); }
+  #osk .realKb .rb { position: absolute; left: 4px; right: 4px; bottom: 1px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 9px; line-height: 1; color: var(--dim); }
+  #osk .realKb .rb img { height: 11px; width: 11px; image-rendering: pixelated; }
+  #osk .realKb .tk { background: #1d2a33; }
+  #osk .realKb .ent .rm { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 2px; }
+  /* a mouse PC: lower keys (a pointer needs no finger-sized key) so the screen need not shrink so much when the keyboard is up */
+  @media (pointer: fine) { #osk .kbPane .k { height: 30px; min-height: 0; font-size: 12px; } #osk .kbPane .tgrid .k.ent { height: auto; } #osk .tabs button { min-height: 30px; padding: 3px 12px; } }
+  /* phones held upright (2026-12-04, plan B): the button row is a bar fixed at the window's bottom, five equal cells like an app's
+     tab bar: 一時停止 / ファイル / 音 / キーボード / その他.  音 opens a big slider (and − / ＋, mute) above the bar; その他 opens
+     the rest (speed, picture save, machine, monitor, reset) above it.  The bar grows upward, the page behind does not move. */
+  @media (max-width: 600px) and (orientation: portrait) {
+    body { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+    /* the title and 使い方 on one line (the subtitle is in the page's title and the picture says the rest): 3 lines took 110 px of the screen (2026-12-06) */
+    header h1 { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+    header h1 small { display: none; }
+    #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+    .bar.main { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; margin: 0; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; max-height: 72dvh; overflow-y: auto;
+      padding: 6px calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 8px);
+      background: #171a1f; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.45); }
+    .bar.main #pause, .bar.main label.btn, .bar.main #sound, .bar.main #oskBtn, .bar.main #moreBtn { grid-column: span 2; height: 54px; min-height: 54px; background: transparent; border-color: transparent; flex-direction: column; gap: 2px; font-size: 12px; padding: 0 2px; }
+    .bar.main #pause { order: 100; } .bar.main label.btn { order: 101; } .bar.main #sound { order: 102; } .bar.main #oskBtn { order: 103; } .bar.main #moreBtn { order: 104; }
+    .bar.main #sound::after { content: '音'; font-size: 12px; }
+    .bar.main .iconBtn .lbl { display: block; font-size: 12px; line-height: 1.2; }
+    .bar.main #shot, .bar.main #fsBtn { flex-direction: row; gap: 8px; width: 100%; } .bar.main #shot .lbl, .bar.main #fsBtn .lbl { font-size: 14px; }
+    .bar.main label.btn.iconBtn, .bar.main #pause.iconBtn, .bar.main #oskBtn.iconBtn { width: auto; }
+    .bar.main #moreBtn { font-size: 0; } .bar.main #moreBtn::after { content: 'その他'; font-size: 12px; }
+    .bar.main #pause.pauseOn, .bar.main #oskBtn.on, .bar.main #moreBtn.on, .bar.main #sound.on:not(.muted) { background: #222832; }
+    .bar.main:not(.volOpen) #vol, .bar.main:not(.volOpen) #volDn, .bar.main:not(.volOpen) #volUp, .bar.main:not(.volOpen) .volNum, .bar.main:not(.volOpen) #volMute { display: none; }
+    .bar.main.volOpen #vol { order: 40; grid-column: span 8; width: 100% !important; height: 44px; }
+    .bar.main.volOpen .volNum { display: block; order: 41; grid-column: span 2; font-size: 20px; text-align: center; align-self: center; }
+    .bar.main.volOpen #volMute { display: flex; order: 42; grid-column: span 4; }
+    .bar.main.volOpen #volDn { order: 43; grid-column: span 3; } .bar.main.volOpen #volUp { order: 44; grid-column: span 3; }
+    .bar.main .moreItem { grid-column: span 5; order: 10; }
+    .bar.main label.sel { grid-column: span 5; order: 12; display: block; }
+    .bar.main label.sel select { width: 100%; }
+    .bar.main #resetBtn { grid-column: span 10; order: 20; }
+  }
+  /* touch screens (2026-12-04): fingertip-sized buttons (44 px, Apple's guide), 16 px text in inputs (iOS zooms the page in when
+     a smaller one is touched), no pull-down reload / edge bounce while playing */
+  @media (pointer: coarse) {
+    html, body { overscroll-behavior: none; }
+    button, select, label.btn { min-height: 44px; }
+    button.iconBtn { width: 44px; }
+    .moreBtn { min-width: 48px; }
+    input[type=text], input[type=number], input:not([type]), select, textarea { font-size: 16px; }
+    .row .acts button { min-height: 44px; padding: 6px 10px; }
+    #osk .tabs button { min-height: 44px; padding: 6px 12px; }
+    #osk .k { height: 46px; }
+    #osk .side .k { height: auto; min-height: 46px; }
+    #osk .crosspad .k.cr, #osk .lrpad .k.lr { min-height: 44px; }
+    input[type=range] { min-height: 32px; }
+    details > summary { min-height: 44px; display: flex; align-items: center; }
+  }
+  /* a phone held sideways (2026-12-04): the screen takes the whole height; the screen keyboard / pad is laid over its lower
+     part (see-through) instead of pushing it off; a small keyboard button floats on the screen */
+  #landOsk { display: none; }
+  @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+    header { display: none; }
+    main { padding: 0 8px 24px; max-width: none; }
+    /* --lh: the height the screen may use.  100vh first (old Safari), then 100svh = the height with Safari's address bar /
+       toolbar showing, so that the screen is never cut by the bars and does not jump when they hide (2026-12-05) */
+    #screenWrap, #screenWrap.dots, body.oskOn #screenWrap { --lh: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px); width: min(100%, calc(var(--lh) * 4 / 3)); margin-top: 3px; }
+    #screenWrap.dots, body.oskOn #screenWrap.dots { width: min(100%, calc(var(--lh) * 16 / 10)); }
+    @supports (height: 100svh) { #screenWrap, #screenWrap.dots, body.oskOn #screenWrap { --lh: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px); } }
+    #landOsk { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 6; right: calc(env(safe-area-inset-right) + 8px); top: calc(env(safe-area-inset-top) + 8px); width: 44px; height: 44px; padding: 0; border-radius: 22px; opacity: .55; font-size: 20px; line-height: 1; }
+    #landOsk:active, body.oskOn #landOsk { opacity: .95; }
+    html:has(body.oskOn), body.oskOn { overflow: hidden; }   /* the pad is laid over the screen: no page scrolling that would push the screen up */
+    body.oskOn #osk.show { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; margin: 0; max-height: calc(100dvh - 6px); overflow-y: auto; padding: 6px calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 10px); background: none; pointer-events: none; }
+    body.oskOn #osk.show > * { pointer-events: auto; }
+    body.oskOn #osk.show .tabs { margin-bottom: 4px; }
+    body.oskOn #osk.show .tabs button { min-height: 40px; padding: 4px 12px; }
+    body.oskOn #osk.show .k { height: 42px; margin: 1px; }
+    /* the letter / function keys have many rows: a low key (the keys are wide) so that every row is on the screen at once */
+    body.oskOn #osk.show .kbPane .k { height: 31px; min-height: 0; margin: 1px; font-size: 12px; }
+    body.oskOn #osk.show .kbPane .tgrid .k.ent { height: auto; }
+    body.oskOn #osk.show .tabs button { min-height: 34px; padding: 2px 12px; }
+    #osk .k { background: rgba(34,40,50,.72); }
+    #osk .tabs button { background: rgba(34,40,50,.8); }
+    #osk .k.on { background: rgba(47,125,79,.9); }
+  }
+  /* a tablet held sideways (iPad, 2026-12-11): without the screen keyboard the screen is fitted so that the header, it and the
+     button row are all in the window (ui.js sets --reserve, as on a PC); with it up, the screen takes the whole height and the
+     keyboard / pad is laid over its lower part, as on a phone held sideways (the screen above a 250 px keyboard was too small) */
+  @media (orientation: landscape) and (min-height: 521px) and (pointer: coarse) {
+    body.oskOn header { display: none; }
+    body.oskOn #screenWrap, body.oskOn #screenWrap.dots { --lh: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px); width: min(100%, calc(var(--lh) * 4 / 3)); margin-top: 3px; }
+    body.oskOn #screenWrap.dots { width: min(100%, calc(var(--lh) * 16 / 10)); }
+    @supports (height: 100svh) { body.oskOn #screenWrap, body.oskOn #screenWrap.dots { --lh: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px); } }
+    body.oskOn #landOsk { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 6; right: calc(env(safe-area-inset-right) + 8px); top: calc(env(safe-area-inset-top) + 8px); width: 44px; height: 44px; padding: 0; border-radius: 22px; opacity: .95; font-size: 20px; line-height: 1; }
+    html:has(body.oskOn), body.oskOn { overflow: hidden; }
+    body.oskOn #osk.show { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; margin: 0; max-height: calc(100dvh - 6px); overflow-y: auto; padding: 6px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px); background: none; pointer-events: none; }
+    body.oskOn #osk.show > * { pointer-events: auto; }
+    body.oskOn #osk.show .tabs { margin-bottom: 6px; }
+    body.oskOn #osk .k { background: rgba(34,40,50,.72); }
+    body.oskOn #osk .tabs button { background: rgba(34,40,50,.8); }
+    body.oskOn #osk .k.on { background: rgba(47,125,79,.9); }
+  }
+  /* (last, so that it wins over the bar rules above) */
+  @media (min-width: 601px) and (pointer: fine) {
+    .bar.main button.iconBtn, .bar.main label.btn.iconBtn { width: auto; padding: 6px 10px; white-space: nowrap; flex: none; }
+    .bar.main .iconBtn .lbl { display: inline; margin-left: 6px; font-size: 13px; } .bar.main #shot .lbl { display: none; }
+    .bar.main #sound::after { content: '音'; margin-left: 6px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>MZ-2K Player <small id="subtitle"><span class="tLong">MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイヤー</span><span class="tShort">80K / 700 / 80B / 2000 / 2200 ブラウザプレイヤー</span></small> <button id="helpBtn" class="helpBtn">使い方</button> <button id="whyBtn" class="helpBtn" aria-pressed="false" title="説明の文を出す / 隠す">?</button></h1>
+  <span id="pauseBadge" hidden>⏸ 一時停止中</span>
+</header>
+<main>
+<div id="layout">
+<div id="mainCol">
+  <div id="screenWrap">
+    <canvas id="screen" width="640" height="480" tabindex="0"></canvas>
+    <img id="machineArt" alt="" hidden decoding="async">
+    <div id="msg"></div>
+    <div id="autoNote" hidden><span id="autoText"></span><span class="gnActs"><button id="autoStop">やめる</button></span></div>
+    <div id="greenNote" hidden><span>このソフトはグリーンモニタに表示していません(実機と同じ)。カラー画面で映ります。</span><span class="gnActs"><button id="greenToColor">カラーにする</button><button id="greenClose">閉じる</button></span></div>
+  </div>
+  <div class="bar main">
+    <!-- grouped: running / files / sound / screen keyboard / machine; the resets last and apart (they ask first) -->
+    <div class="grp">
+      <button id="pause" class="iconBtn" title="MZ を止める / 再開する(Ctrl+Shift+P)" aria-label="一時停止"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="body" x="6" y="5" width="4" height="14" rx="1"/><rect class="body" x="14" y="5" width="4" height="14" rx="1"/></svg><span class="lbl">一時停止</span></button>
+      <select id="speed" class="moreItem speedSel" title="速さ(うさぎ = 速く動かす。どの速さでも音の高さはそのまま)" aria-label="速さ">
+        <option value="1" selected>×1</option>
+        <option value="2">×2</option>
+        <option value="4">×4</option>
+        <option value="8">×8</option>
+        <option value="16">×16</option>
+      </select>
+    </div>
+    <div class="grp">
+      <label class="btn iconBtn" title="テープ・ディスクのファイルを開く(窓へドラッグしても読めます)" aria-label="ファイルを開く"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lbl">ファイル</span><input id="file" type="file" multiple hidden></label>
+      <button id="shot" class="moreItem iconBtn" title="画面を画像で保存(MZ の画面だけを PNG で。ゲームの途中の保存は「ステート」)" aria-label="画面を画像で保存"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="lbl">画面を画像で保存</span></button>
+    </div>
+    <div class="grp">
+      <button id="sound" class="iconBtn" title="音の入 / 切" aria-label="音の入 / 切"></button>
+      <button id="volMute" class="volMute" title="音の入 / 切">音を消す</button>
+      <button id="volDn" class="volBtn" title="音量を 10 下げる" aria-label="音量を下げる">−</button>
+      <input id="vol" type="range" min="0" max="100" value="50" title="音量" aria-label="音量" style="width:90px">
+      <button id="volUp" class="volBtn" title="音量を 10 上げる" aria-label="音量を上げる">＋</button>
+      <span id="volNum" class="volNum" aria-hidden="true">50</span>
+    </div>
+    <div class="grp">
+      <button id="fsBtn" class="iconBtn moreItem" hidden title="全画面(MZ の画面だけを大きく)" aria-label="全画面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span class="lbl">全画面</span></button>
+      <button id="oskBtn" class="iconBtn" title="画面のキーボード(スマホ用)" aria-label="キーボード"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span class="lbl">キーボード</span></button>
+    </div>
+    <div class="grp moreItem">
+      <label class="sel">
+        <select id="model" aria-label="機種" title="機種(変えると電源を入れ直します)">
+        </select></label>
+      <label class="sel">
+        <select id="monitor" aria-label="モニタ" title="モニタ"><option value="color">カラー</option><option value="green">グリーン</option></select></label>
+    </div>
+    <button id="moreBtn" class="moreBtn" aria-expanded="false" title="ほかの操作(速さ・画面を画像で保存・機種・モニタ)">…</button>
+    <button id="resetBtn" class="danger moreItem" title="IPL リセット / 電源を入れ直す / 全部排出して電源を入れ直す(押すと、選ぶ窓が出ます)">リセット…</button>
+  </div>
+  <div id="osk"></div>
+  <button id="landOsk" title="画面のキーボードを出す / 隠す" aria-label="キーボード">⌨</button>
+</div>
+<div id="side">
+  <button id="openBig" class="openBig" type="button"><b>ディスク / テープ / ZIP を開く</b><small>D88・DSK・MZT・MTW・WAV・ZIP。窓へ落としても開けます</small></button>
+  <details class="card fold" id="foldDemo" data-open="1">
+    <summary><h2>デモで遊ぶ</h2><span class="sumNote">作者の自作ゲーム</span></summary>
+    <div class="demoGroups" id="demoGroups"></div>
+    <div class="note why">作者の自作ゲーム。絵を押すと、ディスクはドライブ 1 に、テープはテープに入れて電源を入れ直します(入っていたものは出します)。TANUKI TUMBLE と ZEROLINE は起動して 9 秒ほどでタイトルが出て、SPACE で始まります。HAKOYA は MZ-80K の箱押しパズル(機種を MZ-80K に切り替えます)で、タイトルで 1・2・3 を押してコースを選びます。STAR FORT は MZ-700 の横スクロールシューティング(機種を MZ-700 に切り替えます)で、SPACE で始まり、WASD かカーソルで動かし、Z で撃ち、X でミサイルの向きを変えます。ソースは <a href="https://github.com/nezipop/tanuki-tumble" target="_blank" rel="noopener">TANUKI TUMBLE の GitHub</a>、<a href="https://github.com/nezipop/zeroline" target="_blank" rel="noopener">ZEROLINE の GitHub</a>、<a href="https://github.com/nezipop/hakoya" target="_blank" rel="noopener">HAKOYA の GitHub</a>、<a href="https://github.com/nezipop/starfort" target="_blank" rel="noopener">STAR FORT の GitHub</a> でも配っています。</div>
+    <div class="bar"><span class="barLabel">BASIC</span>
+      <button id="b2kBoot2">2K BASIC</button>
+      <button id="b2kcBoot2">2K COLOR BASIC</button>
+      <button id="b2kbBoot2">2K BASIC 80B</button>
+    </div>
+    <div class="note why">このプレイヤーに付いている BASIC(MZ-1Z001 / MZ-1Z002 / MZ-80B の SB-5520 と同じように動くように書いたもの。2K BASIC 80B は MZ-80B に切り替えて起動します)。Ready が出たら BASIC を打ち込めます。</div>
+  </details>
+
+  <details class="card fold" id="foldState">
+    <summary><h2>ステート</h2><span class="sumNote" id="qNote"></span><span class="sumActs"><button id="qSave">クイック保存</button><button id="qLoad">クイック読み込み</button></span></summary>
+    <div id="states"></div>
+    <div class="bar" style="margin-top:6px"><button id="stateFile">ファイルから読み込む</button></div>
+    <div class="note why">自動 = 遊んでいる間 1 分ごとと、ほかのアプリやタブに移ったときに保存します(設定で切れます)。次に開いたとき、始める画面の「続きから」で戻れます。</div>
+    <div class="bar" style="margin-top:10px"><span class="barLabel">バックアップ</span><button id="backupOut">書き出す</button><button id="backupIn">戻す</button></div>
+    <div class="note why">このブラウザに保存しているもの全部(ROM・ステート・ディスクに書き込んだ中身・設定・ゲームごとのキー)を 1 つのファイル(.mz2kb)にします。機械を替えるときや、ブラウザのデータが消えたときに「戻す」で元どおりにできます。お手持ちの ROM も入るので、人には渡さないでください。<span id="keepNote"></span></div>
+    <div class="note why">クイック = Ctrl+Shift+S で保存、Ctrl+Shift+L で読み込み。CPU・メモリ・画面・ディスク(書き込まれた中身も)・テープの位置まで保存します。設定と ROM は含みません。
+      保存先はこのブラウザの中か、「書き出す」で作るファイル(.mz2ks)だけで、どこにも送りません。ファイルは「ファイルを開く」に入れても読み込めます。</div>
+  </details>
+  <div id="toast" hidden></div>
+
+  <div class="cols">
+  <div class="card">
+    <h2>ディスク(D88・DSK)</h2>
+    <div id="drives"></div>
+  </div>
+
+  <div class="card">
+    <h2>テープ(MZT・MTW・WAV)</h2>
+    <div class="row">
+      <span>テープ <span id="tapeState" class="state">止</span></span>
+      <span class="name" id="tapeName">なし</span>
+      <span class="acts">
+        <button id="tapeIn">入れる</button><button id="tapeBlank">空のテープ</button><button id="tapeRew">巻き戻す</button>
+        <button id="tapeOut">出す</button><button id="tapeSave" disabled>録音したものを保存</button>
+      </span>
+    </div>
+    <div class="note why">テープが回っている間は自動で早送りします。BASIC のプログラムのテープだけを入れると、付属の 2K BASIC で動かすか聞きます。お手持ちの BASIC で動かすときは、BASIC の MZT とソフトの MZT を両方入れると 1 本のテープとしてつながります(BASIC が先)。</div>
+  </div>
+  </div>
+
+
+  <div class="cols folds">
+  <details class="card fold" id="foldRom">
+    <summary><h2>ROM</h2><span class="sumNote">お手持ちのもの。このブラウザの中だけに保存し、どこにも送りません</span></summary>
+    <div class="row rom"><span>IPL 2000/2200</span><span class="name" id="iplName">なし(プレイヤーの IPL で起動)</span><span class="acts"><label class="btn">読み込む<input id="iplFile" type="file" hidden></label><button id="iplDel">消す</button></span></div>
+    <div class="row rom"><span>IPL 80B</span><span class="name" id="ipl80bName">なし(プレイヤーの IPL で起動)</span><span class="acts"><label class="btn">読み込む<input id="ipl80bFile" type="file" hidden></label><button id="ipl80bDel">消す</button></span></div>
+    <div class="row rom" style="display:none"><span>S-OS 2000/2200</span><span class="name" id="sos2000Name">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos2000File" type="file" hidden multiple></label><button id="sos2000Del">消す</button></span></div>
+    <div class="row rom" style="display:none"><span>S-OS 80B</span><span class="name" id="sos80bName">なし(SHEATH で起動)</span><span class="acts"><label class="btn">読み込む<input id="sos80bFile" type="file" hidden multiple></label><button id="sos80bDel">消す</button></span></div>
+    <div class="row rom"><span>BASIC</span><span class="name">2K BASIC / 2K COLOR BASIC / 2K BASIC 80B(プレイヤー付属。MZ-1Z001 / MZ-1Z002 / SB-5520 と同じように動く BASIC)</span><span class="acts"><button id="b2kBoot">起動</button><button id="b2kcBoot">COLOR で起動</button><button id="b2kbBoot">80B で起動</button></span></div>
+    <div class="row rom"><span>文字</span><span class="name" id="fontName">なし(プレイヤーの文字)</span><span class="acts"><label class="btn">読み込む<input id="fontFile" type="file" hidden></label><button id="fontDel">消す</button></span></div>
+    <div class="row rom"><span>モニター 80K</span><span class="name" id="mon80kName">なし</span><span class="acts"><label class="btn">読み込む<input id="mon80kFile" type="file" hidden></label><button id="mon80kDel">消す</button></span></div>
+    <div class="row rom"><span>文字 80K</span><span class="name" id="cg80kName">なし</span><span class="acts"><label class="btn">読み込む<input id="cg80kFile" type="file" hidden></label><button id="cg80kDel">消す</button></span></div>
+    <div class="row rom"><span>モニター 700</span><span class="name" id="mon700Name">なし</span><span class="acts"><label class="btn">読み込む<input id="mon700File" type="file" hidden></label><button id="mon700Del">消す</button></span></div>
+    <div class="row rom"><span>文字 700</span><span class="name" id="cg700Name">なし</span><span class="acts"><label class="btn">読み込む<input id="cg700File" type="file" hidden></label><button id="cg700Del">消す</button></span></div>
+    <div class="row rom"><span>漢字</span><span class="name" id="kanjiName">なし</span><span class="acts"><label class="btn">読み込む<input id="kanjiFile" type="file" hidden></label><button id="kanjiDel">消す</button></span></div>
+    <div class="row rom"><span>漢字の辞書</span><span class="name" id="kdicName">なし</span><span class="acts"><label class="btn">読み込む<input id="kdicFile" type="file" hidden></label><button id="kdicDel">消す</button></span></div>
+    <p class="note why">漢字・漢字の辞書は MZ-1R13(漢字 ROM ボード、MZ-2000 / MZ-2200)の中身です(漢字 128 KB、辞書 16 KB)。読み込むと、ボードを差した状態になります。モニター 80K・文字 80K は MZ-80K / MZ-1200 の ROM です(モニター SP-1002 など 4 KB、文字 2 KB)。モニターがないと MZ-80K / MZ-1200 は起動できません。モニター 700・文字 700 は MZ-700 の ROM です(モニター 1Z-013A など 4 KB、文字 4 KB)。</p>
+  </details>
+
+  <details class="card fold" id="foldExt">
+    <summary><h2>拡張機器</h2><span class="sumNote">プリンタ・拡張 SRAM</span></summary>
+    <div class="row"><span>プリンタ</span><span class="name"><label><input type="checkbox" id="lptOn"> つなぐ</label> <span id="lptCount" class="note"></span></span><span class="acts"><button id="lptSave">テキストで保存</button><button id="lptRaw">そのまま保存</button><button id="lptClear">消す</button></span></div>
+    <pre id="lptOut" class="lptOut" hidden></pre>
+    <div class="row"><span>SRAM</span><span class="name"><label><input type="checkbox" id="sramOn"> つなぐ</label> <span id="sramState" class="note"></span></span><span class="acts"><button id="sramBoot">ここから起動</button><label class="btn">読み込む<input id="sramFile" type="file" hidden></label><button id="sramSave">保存</button><button id="sramClear">消す</button></span></div>
+    <p class="note why">プリンタ: BASIC の PRINT/P などで印字したものが、ここに出ます。つないでいないときは、本物と同じく何もつながっていない扱いです。拡張 SRAM: MZ-1R12(電池で中身を保つ 32 KB の RAM)。プログラムが書いた中身はこのブラウザに残ります。先頭のバイトが 00h なら「ここから起動」で起動します(本物の IPL で <b>/</b> を押したまま電源を入れるのと同じ)。</p>
+  </details>
+
+  <details class="card fold" id="foldSet">
+    <summary><h2>設定</h2></summary>
+    <div class="bar" id="gsRow"><span id="gsNote" class="note"></span><button id="gsKeep" hidden>このゲームの設定として覚える</button><button id="gsForget" hidden>忘れる(いつもの設定に戻す)</button></div>
+    <details class="fold sub" id="setScreen" data-open="1"><summary>画面</summary><div class="bar">
+      <label><input type="checkbox" id="dots"> ドットを正方形に(16:10)</label>
+      <label><input type="checkbox" id="crisp" checked> 画面を整数倍の大きさに合わせる(ドットがにじまない。小さくなりすぎる時は合わせない)</label>
+      <label>走査線 <select id="scan"><option value="off">なし</option><option value="weak">弱</option><option value="strong">強</option></select> <span class="note">(ブラウザの表示が小さいときは出しません)</span></label>
+    </div></details>
+    <details class="fold sub" id="setInput"><summary>操作(キーボード・パッド)</summary><div class="bar">
+      <label>PC のキーボード <select id="kb"><option value="jis">日本語配列(キーの位置で送る)</option><option value="us">英語配列(数字・記号は打った字のとおり)</option></select></label>
+      <label><input type="checkbox" id="padNum"> 画面の十字キーをテンキー 8・2・4・6 として送る(ゲームごとの設定が優先)</label>
+      <label><input type="checkbox" id="arrowNum"> PC の矢印キーをテンキー 8・2・4・6 として送る</label>
+      <div id="gpRow"><span id="gpStatus" class="note">未接続(パッドをつないで、どれかのボタンを押すと見つかります)</span>
+        <span id="gpMap" class="bar"></span>
+        <span id="gpDebug" class="note" style="display:block;font-family:monospace"></span>
+        <span class="note why">外付けゲームパッド: 十字キー / 左スティック = 方向、Start = 一時停止、Select + L1 = クイック保存、Select + R1 = クイック読み込み。パッドをつないで遊んでいる間は、画面が暗くならないようにします。ボタンはゲームごとの「ゲーム」面のキーに自動で合わせます(A・B・X・Y・L1・R1 は上で変えられます)。</span></div>
+      <label>十字の大きさ <input type="range" id="padSize" min="100" max="168" step="4"> <span id="padSizeV"></span></label>
+      <label>十字の左の空き <input type="range" id="padLeft" min="0" max="48" step="4"> <span id="padLeftV"></span></label>
+    </div>
+    <details>
+      <summary>キーの対応(PC → MZ)</summary>
+      <table class="keys" id="keyTable"></table>
+      <p class="note why">ESC = BREAK、Backspace = INST/DEL、Home = CLR/HOME、Alt(Mac は Option)= GRPH、カタカナひらがな・無変換・変換・Mac のかな = カナ(英語配列のときは右 Alt もカナ。GRPH は左 Alt だけ)、CapsLock = SFT LOCK。Ctrl は使いません(Ctrl+W などはブラウザがタブを閉じるため)。テンキーはそのまま MZ のテンキー(* = 00)。英語配列のときは、数字・記号のキーは打った字が MZ で出るように送ります(たとえば Shift+2 の @ は MZ の @ のキー、' は MZ の SHIFT+7)。英字は位置のまま(MZ では SHIFT なしが大文字)。</p>
+    </details>
+    </details>
+    <details class="fold sub" id="setBoot"><summary>テープと起動</summary><div class="bar">
+      <label><input type="checkbox" id="tapeFast" checked> テープの間は早送り</label>
+      <label><input type="checkbox" id="romAutoTape" checked> IPL ROM のときも、ドライブ 1 が空でテープがあればテープから起動(C を押す代わり)</label>
+      <label><input type="checkbox" id="ejectStart"> 起動時にディスクとテープを外す(前回入れたものを入れ直さない。ディスクに書き込んだ内容は残ります)</label>
+      <label><input type="checkbox" id="drives4"> ドライブを 4 台出す</label>
+      <label><input type="checkbox" id="vwait" checked> V-RAM の待ちを入れる(本物の速さ)</label>
+    </div></details>
+    <details class="fold sub" id="setSave"><summary>保存とリセット</summary><div class="bar">
+      <label><input type="checkbox" id="autoSave" checked> 自動セーブ(遊んでいる間 1 分ごとと、ほかに移ったときに、ステートの「自動」へ保存)</label>
+    </div>
+    <div class="bar resetAll"><button id="resetAll">初期に戻す…</button><span class="note why">設定・前回入れていたディスクとテープ・欄の開閉を、初めて開いたときの状態に戻します。ROM・ステート・ディスクに書き込んだ中身・ゲームごとのキーの並びは残ります。</span></div>
+    </details>
+  </details>
+  <details class="card fold" id="help">
+    <summary><h2>使い方</h2></summary>
+    <p class="note">ディスク(D88・DSK)・テープ(MZT・MTW・録音の WAV)をブラウザで動かします。ROM はお手持ちのものを読み込んでください。BASIC のプログラムは、付属の 2K BASIC でも動きます。</p>
+    <ol class="note" style="padding-left:1.4em">
+      <li>文章の説明は、見出しの右の<b>?</b>で出したり隠したりできます(押した状態は覚えます)。デモは「デモで遊ぶ」の絵を押すだけで始まります。</li>
+      <li><b>ファイルを開く</b>(またはこの画面に落とす)で、遊びたいものを読み込みます。ZIP に入ったままでも開けます(中のディスク・テープなどを取り出します)。拡張子で見分けます:
+        ディスク = D88・DSK、テープ = MZT・MZF・M12・MTW(MZT のあとに録音が続くもの。録音の部分は波形のまま流すので、独自の形式で書かれたテープも読めます)、カセットの録音 = WAV・MTI・CAS(EmuZ-2200 の形式)(読み込むと MZT に変えます)、EmuZ-2000 TF-Edition のステート = MZE(保存したときの続きから。機種は MZ-2200 になります)、メモリの写し = DAT・BIN(始める番地を聞きます)、2 KB = IPL ROM か文字 ROM(どちらか聞きます)。</li>
+      <li>画面の下の欄で<b>機種</b>(MZ-80B / MZ-2000 / MZ-2200)を選び、<b>リセット…</b> →「電源を入れ直す」を押します(誤って押しても困らないよう、リセットは選ぶ窓を出します。「IPL リセット」はメモリを残したまま IPL から起動し直します)。<b>速さ</b>は ×1〜×16 から選べます(どの速さでも音は高くならず、そのままの高さで速く鳴ります。音を消すには、音量の左のスピーカーのボタン)。ディスクがあればディスクから、無ければテープから起動します。狭い画面(スマホ)では、速さ・画面を画像で保存・機種・モニタは<b>…</b>のボタンの中に入っています。</li>
+      <li><b>BASIC が要るソフト</b>: MZ-2000 / MZ-2200 の BASIC(MZ-1Z001)のプログラムのテープを開くと、「2K BASIC で動かしますか?」と聞きます。<b>2K BASIC</b> は、MZ-1Z001 と同じように動くように、このプレイヤーのために書いた BASIC です。押すと 2K BASIC を起動して、<code>LOAD</code>・<code>RUN</code> をプレイヤーが打ちます(BASIC のあとに機械語が続くテープもそのまま)。MZ-1Z002(カラーの BASIC)のプログラム(COLOR・CCOLOR・BOX・PAINT・CIRCLE を使うもの)は、<b>2K COLOR BASIC</b> で動かします。MZ-80B の BASIC(SB-5520)のプログラムは、<b>2K BASIC 80B</b> で動かします(MZ-80B に切り替えます)。「すぐに試せるもの」の BASIC の段(または ROM の欄の「BASIC」の「起動」「COLOR で起動」「80B で起動」)で、BASIC だけを起動することもできます。モニタのコマンド(<code>MON</code>)は、まだ使えません。お手持ちの BASIC で動かすときは、BASIC の MZT を先に入れて起動し(Ready まで)、次にソフトのテープを入れて <code>LOAD</code>・<code>RUN</code> と打ちます。BASIC とソフトを一度に選ぶと、1 本のテープとしてつながります。</li>
+      <li><b>読み込み番地が 0000h でないテープ</b>(モニタの L コマンド用など)は、見出しの番地に置いてそこから始めます。モニタが要るものは、先に BASIC などでモニタを起動してから「リセット…」→「IPL リセット」を押します(電源を入れ直すとモニタが消えます)。</li>
+      <li><b>起動ディスクでないディスク</b>や DOS の上で動く機械語は、ドライブの欄の「プログラムを起動」で直接始められます。</li>
+      <li>プログラムがディスクに書いた内容は、このブラウザに残ります(ドライブの「保存」で D88 として取り出せます。「元に戻す」で読み込んだときの状態へ)。テープに SAVE したものは「録音したものを保存」で MZT になります。</li>
+      <li><b>拡張機器</b>: 「拡張機器」の欄で、プリンタ(印字したものをテキストで見る・保存)と拡張 SRAM(MZ-1R12)をつなげます。漢字 ROM(MZ-1R13)は ROM の欄で読み込みます。どれも、つないでいないときは本物の何もつないでいない MZ と同じです。</li>
+      <li><b>画面が真っ黒のまま</b>のときは、まず<b>機種</b>(MZ-80B 用のソフトを MZ-2000 で動かすなど)と<b>モニタ</b>を確かめてください。カラー画面向けのソフトには、グリーンモニタに何も出さないものがあります(実機と同じ)。そのときは画面の上に知らせが出ます。ドライブ 1 にディスクがあるとそちらが先に起動し、IPL ROM を読み込んでいてドライブ 1 が空なら、テープから起動します(設定で切ると、本物どおり「Press F or C」で止まり、C を押すとテープから起動)。電源を入れる前や IPL の画面で機械語のテープを開いたとき、そのままでは起動しない理由(機種の違い・ドライブ 1 のディスク・IPL ROM)があれば窓で知らせ、「テープから起動する」で機種を合わせて起動します(ディスクは入れたまま)。それでも動かないときは、設定の「初期に戻す…」を試してください。</li>
+      <li><b>S-OS「SWORD」用のソフト</b>は、<b>SHEATH(S-OS 互換)</b>で動きます。S-OS 用のテープ(MZT)や、S-OS のソフトを集めたサイト「THE SENTINEL」の .obj を開くと「SHEATH で起動しますか?」と聞きます。<span class="realSos" hidden>ROM の欄の「S-OS」に S-OS SWORD の MZT(SWORD2000.mzt / SWORD80B.mzt)とモニタの元になる BASIC(MZ-1Z001 / SB-5520)の MZT を読み込んでおくか、ドライブ 1 に S-OS の起動ディスクを入れておくと、「本物の S-OS で起動」も選べ、読み込みの命令をプレイヤーが代わりに打ちます。</span>S-OS 本体は要りません(プレイヤーが S-OS の働きをまねます)。S-OS のディスク(D88、X1 の S-OS のディスクの .2D も)を開くと「SHEATH で開きますか?」と聞き、ドライブ 1〜4 を A:〜D: として読み書きします。プログラムが終わると SHEATH のモニタ(#)になり、<code>DIR</code>(一覧)・<code>L 名前</code>(読む)・<code>J 8000</code>(その番地から始める)・<code>S 名前:始め:終わり:実行</code>(書く)・<code>K 名前</code>(消す)・<code>N 古い名前:新しい名前</code>・<code>DV A</code> / <code>DV T</code>(ディスク / テープに切り替え)・<code>?</code>(一覧)が使えます。S-OS の中を直接呼ぶソフト(E-MATE など)は動きません。</li>
+      <li>IPL ROM・文字 ROM は無くても動きます(プレイヤーの IPL と字を使います)。お持ちなら ROM の欄(▶ で開く)で読み込むと本物で起動します。IPL ROM は MZ-2000 / MZ-2200 用と MZ-80B 用を別々に持ち、選んでいる機種のものを使います(読み込むと中身を見て正しい方に入ります)。</li>
+      <li>ドライブは 1・2 を出しています。3・4 が要るときは、設定の「ドライブを 4 台出す」を選んでください。</li>
+      <li><b>一時停止</b>(Ctrl+Shift+P)で MZ を止めます。止めている間も画面はそのままなので、スクリーンショットが撮れます。<b>画面を画像で保存</b>で MZ の画面だけを PNG にできます(ゲームの途中をそのまま残すのは、下の「ステート」です)。</li>
+      <li><b>ステート</b>の欄で、その瞬間の MZ を丸ごと保存・読み込みできます(欄の見出しにクイックの保存・読み込み。▶ で開くとスロット 3 つ。Ctrl+Shift+S / Ctrl+Shift+L はクイック)。「書き出す」で .mz2ks のファイルにして、別の機械に持っていけます。</li>
+      <li><b>ゲームごとの設定</b>: ゲームを動かしている間に、設定の欄の「このゲームの設定として覚える」を押すと、モニタ・走査線・ドットの形・速さ・パッドのボタンをそのゲーム用に覚えます。次にそのゲームを始めると自動でその設定になり、ほかのソフトではいつもの設定に戻ります。「忘れる」で消せます。</li>
+      <li><b>自動セーブ</b>: 遊んでいる間は 1 分ごとと、ほかのアプリやタブに移ったときに、ステートの「自動」に保存します。iPhone などでページが閉じられても、次に開いたとき始める画面の<b>続きから</b>で戻れます。<b>バックアップ</b>(ステートの欄)は、このブラウザに保存しているもの全部を 1 つのファイルにします。ブラウザのデータは、空きが足りないときやしばらく開かなかったときに消えることがあるので、大事なものは書き出しておいてください。</li>
+      <li><b>PC のキーボード</b>は MZ のキーに対応させて送ります(対応は設定の「キーの対応」)。設定の「PC のキーボード」で、<b>日本語配列</b>(キーの位置のまま)か<b>英語配列</b>(数字・記号は打った字が MZ で出るように)を選べます。矢印キーをテンキーとして送る設定もあります(テンキーで動くゲームが多いため)。</li>
+      <li>スマホでは「キーボード」で画面のキーボードを出せます(「ゲーム」= 十字とよく使うキー、「文字」= TAB・矢印・CLR・BREAK と英数字・記号(キーの下の小さい字は SHIFT で出る字)、「機能」= F1〜F10・TAB・SFT LOCK・CLR・BREAK・矢印・テンキー。テンキーの ENT は CR)。「文字」の面の SHIFT は次のキーを離すまで入ったまま(「ゲーム」の面のボタンは、どれも押している間だけ)。「文字」の面のカナ・GRPH は押すたびにオン・オフが切り替わります(どちらになっているかは MZ のソフトが覚えています)。カナ・GRPH を押すと、キーの字がカナ・グラフィック文字に変わります(小さい字は SHIFT といっしょのとき)。もう一度同じキー、ほかのモードのキー、SFT LOCK、CR でふだんの字に戻ります(BASIC の決まりと同じ。ゲームの中では合わないことがあります)。</li>
+      <li>画面のキーボードは、押している間だけ MZ のキーが押されます。キーボードの上の小さな印は、そのゲームのキーが「おすすめ」(作者の設定)・「あなた」(自分で変えた)・「標準」のどれかを表します。「✎ 編集」で変えられます(編集中は説明が出て、キーの周りが点線になります。十字の形・大きさ・左の空きもここで)。</li>
+    </ol>
+    <p class="note">読み込んだファイル・ROM はこのブラウザの中(IndexedDB)だけに保存し、どこにも送りません。シャープの ROM・BASIC・市販ソフトは、このページには入っていません(2K BASIC は、説明書と外から見える動きだけを手がかりに書いたもので、シャープのプログラムは使っていません)。</p>
+  </details>
+  </div>
+</div>
+</div>
+  <footer>MZ-2K Player © 2026 nezipop / MIT ライセンス(<a href="LICENSE.txt">LICENSE.txt</a>)/ 文字の一部は GNU Unifont(SIL OFL 1.1、<a href="FONT_LICENSE.txt">FONT_LICENSE.txt</a>)/ このプレイヤーは AI〈Claude〉を使って制作しました / 非公式のプレイヤーで、シャープ株式会社とは関係ありません</footer>
+</main>
+<div id="dlg" hidden><div class="box"><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="btns" id="dlgBtns"></div></div></div>
+<div id="drop">ここに落とすと読み込みます</div>
+<script src="js/z80.js?v=dev"></script>
+<script src="js/fdc.js?v=dev"></script>
+<script src="js/pit8253.js?v=dev"></script>
+<script src="js/tape.js?v=dev"></script>
+<script src="js/models.js?v=dev"></script>
+<script src="js/mz.js?v=dev"></script>
+<script src="js/mz80k.js?v=dev"></script>
+<script src="js/mon80k.js?v=dev"></script>
+<script src="js/font80k.js?v=dev"></script>
+<script src="js/mon700.js?v=dev"></script>
+<script src="js/font700.js?v=dev"></script>
+<script src="js/mz700.js?v=dev"></script>
+<script src="js/sheath.js?v=dev"></script>
+<script src="js/basic2k.js?v=dev"></script>
+<script src="js/audio.js?v=dev"></script>
+<script src="js/font16.js?v=dev"></script>
+<script src="js/keymap.js?v=dev"></script>
+<script src="js/gamepad.js?v=dev"></script>
+<script src="js/store.js?v=dev"></script>
+<script src="js/state.js?v=dev"></script>
+<script src="js/backup.js?v=dev"></script>
+<script src="js/zip.js?v=dev"></script>
+<script src="js/ui.js?v=dev"></script>
+<script>
+// the home-screen app and offline start (sw.js): only on https or localhost
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
