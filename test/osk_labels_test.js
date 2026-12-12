@@ -54,10 +54,11 @@ srv.listen(0, async () => {
   await tap('SFT LOCK'); await tap('カナ'); l = await lab(); ok(l === KANA && !(await p.evaluate(() => document.getElementById('osk').classList.contains('lockMode'))), 'SFT LOCK then カナ: カナ, the lock not shown (SFT LOCK still held for the next key): ' + l);
   await tap('SFT LOCK');
   await tap('カナ'); await tap('CR');
-  await p.evaluate(() => [...document.querySelectorAll('#osk .tabs button')].find(x => x.textContent === '機能').click()); await p.waitForTimeout(200);
-  await tap('SFT LOCK'); const litFn = await lit();
+  // (2026-12-12: the MZ-2000's 機能 face is the ten-key alone now, no SFT LOCK there) the lock stays shown across the faces
+  await tap('SFT LOCK');
+  await p.evaluate(() => [...document.querySelectorAll('#osk .tabs button')].find(x => x.textContent === 'テンキー').click()); await p.waitForTimeout(200);
   await p.evaluate(() => [...document.querySelectorAll('#osk .tabs button')].find(x => x.textContent === '文字').click()); await p.waitForTimeout(200);
-  l = await lab(); ok(litFn && l === LOCK && !(await lit()), 'SFT LOCK on 機能: held there, and the 文字 face follows (not lit): ' + l);
+  l = await lab(); ok(l === LOCK, 'SFT LOCK, to テンキー and back: the 文字 face still shows the lock: ' + l);
   await p.locator('#osk').screenshot({ path: require('os').tmpdir() + '/osk_lock.png' });
   await tap('CR');
   // SFT LOCK is pressed as SHIFT (2026-12-12, for Hu-BASIC's CTRL): a tap keeps it down on the MZ until the next key is let go
