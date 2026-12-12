@@ -21,7 +21,7 @@ srv.listen(0, async () => {
       ck(tag + 'screen fills the height (' + a.wrap.height.toFixed(0) + ')', a.wrap.top < 8 && a.wrap.bottom > h - 12 && a.wrap.bottom <= h);
       await p.tap('#landOsk'); await p.waitForTimeout(300); a = await g();
       ck(tag + 'keyboard laid over, bottom of window, screen not moved', a.pos === 'fixed' && Math.abs(a.osk.bottom - h) < 2 && a.wrap.bottom > h - 12 && a.sw <= w);
-      for (const n of ['ゲーム', '文字', '機能']) {   // every row of every pane is on the screen at once (no inner scrolling)
+      for (const n of ['ゲーム', '文字', 'テンキー']) {   // every row of every pane is on the screen at once (no inner scrolling)
         await p.tap(`#osk .tabs button:has-text("${n}")`); await p.waitForTimeout(200);
         const m = await p.evaluate(() => { const o = document.getElementById('osk'); return { sh: o.scrollHeight, ch: o.clientHeight, top: o.getBoundingClientRect().top }; });
         ck(tag + n + ' pane fits (' + m.sh + ' of ' + m.ch + ', top ' + m.top.toFixed(0) + ')', m.sh <= m.ch + 1 && m.top >= 0);

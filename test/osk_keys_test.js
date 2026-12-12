@@ -1,4 +1,4 @@
-// osk_keys_test.js -- the screen keyboard's "文字" and "機能" faces (2026-12-01), phone width, headless Chrome + BASIC
+// osk_keys_test.js -- the screen keyboard's "文字" and "テンキー" (was "機能" until 2026-12-12) faces (2026-12-01), phone width, headless Chrome + BASIC
 //   (rom/BASIC.mzt): rows of 10 keys at most, the keys that were missing are there, every letter key has its kana,
 //   カナ and GRPH are taps (A -> チ / graphic, again -> A; the button does not stay lit), SHIFT: a tap for one key, held
 //   for every key meanwhile; F turns the digits into F1-F10 for one key; DEL in the top row, TAB beside SPACE,
@@ -41,7 +41,7 @@ srv.listen(0, async () => {
   const res = [];
   const check = (name, cond, info) => { res.push(cond); console.log((cond ? 'ok  ' : 'NG  ') + name + (info ? ' (' + info + ')' : '')); };
   const tabs = await p.evaluate(() => Array.from(document.querySelectorAll('#osk .tabs button')).map(t => t.textContent).filter(t => !/編集/.test(t)));
-  check('tabs ゲーム / 文字 / 機能', tabs.slice(0, 3).join('/') === 'ゲーム/文字/機能', tabs.join('/'));
+  check('tabs ゲーム / 文字 / テンキー', tabs.slice(0, 3).join('/') === 'ゲーム/文字/テンキー', tabs.join('/'));
   // ゲーム (標準: BASIC has no author's keys): SHIFT in the last row (BREAK is not there), held only while touched
   await tab('ゲーム');
   const std = await p.evaluate(() => Array.from(document.querySelectorAll('#osk .pane.show .side .k')).map(k => k.dataset.n).filter(Boolean));
@@ -105,21 +105,21 @@ srv.listen(0, async () => {
     await touch('SHIFT'); await touch('BREAK', 200); await p.waitForTimeout(600);
     const t = String.fromCharCode(...(await txt()).map(c => c >= 32 && c < 127 ? c : 32));
     check('文字: SHIFT then BREAK stops RUN (Break)', /Break/.test(t), t.replace(/ +/g, ' ').slice(0, 200)); }
-  // 機能
-  await tab('機能');
+  // テンキー (2026-12-12: the ten-key alone; the F keys, TAB, SFT LOCK, CLR, BREAK and the arrows are on 文字)
+  await tab('テンキー');
   const names = await p.evaluate(() => Array.from(document.querySelectorAll('#osk .pane.show .k')).map(k => k.dataset.n).filter(Boolean));
-  const need = ['F1', 'F10', 'TAB', 'SFT LOCK', 'CLR', 'BREAK', '↑', '↓', '←', '→', 'テ0', 'テ9', 'テ00', 'テ.', 'テ+', 'テ-', 'CR'];
-  const miss = need.filter(n => !names.includes(n));
-  check('機能: F keys, TAB, SFT LOCK, CLR, BREAK, arrows, the whole ten-key', !miss.length, miss.join(' '));
+  const need = ['テ0', 'テ1', 'テ2', 'テ3', 'テ4', 'テ5', 'テ6', 'テ7', 'テ8', 'テ9', 'テ00', 'テ.', 'テ+', 'テ-', 'CR'];
+  const miss = need.filter(n => !names.includes(n)), extra = names.filter(n => !need.includes(n));
+  check('テンキー: the whole ten-key and nothing else', !miss.length && !extra.length, miss.join(' ') + ' / ' + extra.join(' '));
   await p.screenshot({ path: '/tmp/osk_fn.png', clip: await p.evaluate(() => { const r = document.getElementById('osk').getBoundingClientRect(); return { x: 0, y: r.y + scrollY, width: 390, height: r.height }; }) });
-  check('機能: テ7 = 7', (await typed(() => touch('テ7'))) === 0x37);
+  check('テンキー: テ7 = 7', (await typed(() => touch('テ7'))) === 0x37);
   // the ten-key as on the real MZ-2000: 7 8 9 + / 4 5 6 - / 1 2 3 ENT / 0 00 . ENT (ENT = CR, two rows high)
   const pos = await p.evaluate(() => { const o = {}; for (const k of document.querySelectorAll('#osk .pane.show .tgrid .k')) { const r = k.getBoundingClientRect(); o[k.textContent] = [Math.round(r.x), Math.round(r.y), Math.round(r.height), k.dataset.n]; } return o; });
   const col = n => pos[n][0], row = n => pos[n][1];
-  check('機能: ten-key places', col('7') === col('4') && col('4') === col('1') && col('1') === col('0') && col('8') === col('00') && col('9') === col('.') && col('+') === col('-') && col('-') === col('ENT')
+  check('テンキー: ten-key places', col('7') === col('4') && col('4') === col('1') && col('1') === col('0') && col('8') === col('00') && col('9') === col('.') && col('+') === col('-') && col('-') === col('ENT')
     && row('7') === row('+') && row('4') === row('-') && row('1') === row('ENT') && row('0') === row('00') && row('00') === row('.'), JSON.stringify(pos));
-  check('機能: ENT is CR and two rows high', pos.ENT[3] === 'CR' && pos.ENT[2] > pos['3'][2] * 1.8, 'height ' + pos.ENT[2] + ' / ' + pos['3'][2]);
-  // each key of 機能 presses its own MZ key (row / bit) while held
+  check('テンキー: ENT is CR and two rows high', pos.ENT[3] === 'CR' && pos.ENT[2] > pos['3'][2] * 1.8, 'height ' + pos.ENT[2] + ' / ' + pos['3'][2]);
+  // each key of テンキー presses its own MZ key (row / bit) while held
   const wrong = [];
   for (const n of need) {
     const k = await keyBox(n); await p.mouse.move(k.x, k.y); await p.mouse.down(); await p.waitForTimeout(60);
@@ -127,7 +127,7 @@ srv.listen(0, async () => {
     await p.mouse.up(); await p.waitForTimeout(80);
     if (!got) wrong.push(n);
   }
-  check('機能: every key presses its MZ key', !wrong.length, wrong.join(' '));
+  check('テンキー: every key presses its MZ key', !wrong.length, wrong.join(' '));
   console.log(res.every(x => x) ? 'OSK KEYS OK' : 'OSK KEYS NG', 'errors:', errs.length ? errs.join(' | ') : 'none');
   await b.close(); srv.close();
 });
