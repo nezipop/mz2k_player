@@ -15,3 +15,4 @@ MZ-2K Player(MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイ�
 試験に使うときは、それぞれ `rom/IPL.ROM`・`rom/FONT.ROM`・`rom/BASIC.mzt`、`testsw/`、`test/zexdoc.com`・`test/zexall.com` に置く。
 
 このプレイヤーは AI〈Claude〉を使って制作しています。
+
