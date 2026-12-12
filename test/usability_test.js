@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, decodeURICom
 srv.listen(0, async () => {
   const port = srv.address().port, errs = []; let bad = 0;
   const chk = (name, ok, info) => { if (!ok) bad++; console.log((ok ? 'ok  ' : 'NG  ') + name + (info ? '  ' + info : '')); };
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
   const p = await (await b.newContext({ viewport: { width: 1100, height: 1000 } })).newPage();
   p.on('pageerror', e => errs.push(String(e)));
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(800);

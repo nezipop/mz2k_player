@@ -14,4 +14,9 @@ MZ-2K Player(MZ-80K / MZ-700 / MZ-80B / MZ-2000 / MZ-2200 ブラウザプレイ�
 入れないもの(`.gitignore`): シャープの ROM・BASIC(`rom/`)、受け取ったソフト(`testsw/`)、ZEXDOC / ZEXALL(GPL)。
 試験に使うときは、それぞれ `rom/IPL.ROM`・`rom/FONT.ROM`・`rom/BASIC.mzt`、`testsw/`、`test/zexdoc.com`・`test/zexall.com` に置く。
 
+テスト: CI(`test/ci.sh`)はこれらのファイル無しで回り、要るテストは飛ぶ。飛ぶテストは `tools/ci_plan.js` の `ROM_TESTS` に一覧がある。
+マージの前に、変更がそれらに関わるとき(コア・Z80・FDC・テープ・速度・2K BASIC・80K / 700 のモニター・IPL)は、ファイルを置いた所で
+`sh tools/rom_tests.sh [rom.zip]` を回し、最後の行を PR の「実ROMテスト」の欄に貼る(変更したファイルから回すテストを選ぶ。`--all` で全部)。
+zip は一番上が `rom/`・`rom80b/`・`rom2200/`・`rom80k/`・`rom700/`・`testsw/` のもの。Playwright と Chrome の場所は `PW`・`CHROME` で変えられる。
+
 このプレイヤーは AI〈Claude〉を使って制作しています。

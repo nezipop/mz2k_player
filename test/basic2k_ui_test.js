@@ -15,7 +15,7 @@ const PIT = path.join(os.tmpdir(), 'PITMAN2000.mzt');
 fs.writeFileSync(PIT, Buffer.concat([fs.readFileSync(TS + '/PITMAN2000_BAS.mzt'), fs.readFileSync(TS + '/PITMAN2000_ML.mzt')]));
 srv.listen(0, async () => {
   const port = srv.address().port, errs = [];
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = async model => {
     const ctx = await b.newContext({ viewport: { width: 1100, height: 1400 } }), p = await ctx.newPage();
     p.on('pageerror', e => errs.push(String(e)));

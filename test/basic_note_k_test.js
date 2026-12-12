@@ -19,7 +19,7 @@ fs.writeFileSync(path.join(tmp, 'BASPROG.mzt'), Buffer.concat([Buffer.from(h), B
 process.on('unhandledRejection', e => { console.log('FAIL ' + e); process.exit(1); });
 srv.listen(0, async () => {
   const port = srv.address().port, errs = [], shots = process.env.SHOTS;
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   const p = await b.newPage(shots ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 900 } });
   p.on('pageerror', e => errs.push(String(e)));
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(800);

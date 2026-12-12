@@ -1,10 +1,10 @@
 // disk_open_drive1_test.js -- one disk opened by 開く / drag and drop goes into drive 1 and starts at once (2026-12-06, the user's choice);
 //   with a program running it asks first; a second disk chosen together with others still takes the next free drive.
-const http=require('http'),fs=require('fs'),path=require('path');const {chromium}=require('/opt/npm-tools/node_modules/playwright');
+const http=require('http'),fs=require('fs'),path=require('path');const {chromium}=require(process.env.PW || '/opt/npm-tools/node_modules/playwright');
 const root=path.join(__dirname,'..','web');const types={'.html':'text/html','.js':'text/javascript'};
 const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/,'/index.html'));fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();return}r.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});r.end(d)})});
 srv.listen(0,async()=>{const port=srv.address().port,errs=[];let bad=0;const ck=(n,c,x)=>{console.log((c?'ok  ':'FAIL')+' '+n+(x!==undefined?' ('+x+')':''));if(!c)bad++};
-const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'});const p=await(await b.newContext({viewport:{width:1366,height:900}})).newPage();
+const b=await chromium.launch({executablePath: process.env.CHROME || '/usr/bin/google-chrome'});const p=await(await b.newContext({viewport:{width:1366,height:900}})).newPage();
 p.on('pageerror',e=>errs.push(String(e)));
 await p.goto(`http://127.0.0.1:${port}/`);await p.waitForTimeout(700);
 const names=()=>p.evaluate(()=>[...document.querySelectorAll('#drives .row .name')].map(x=>x.textContent.trim()));

@@ -1,20 +1,21 @@
 // osk_keys_test.js -- the screen keyboard's "文字" and "テンキー" (was "機能" until 2026-12-12) faces (2026-12-01), phone width, headless Chrome + BASIC
-//   (rom/BASIC.mzt): rows of 10 keys at most, the keys that were missing are there, every letter key has its kana,
+//   (2K BASIC; MZ_BASIC=rom/BASIC.mzt for MZ-1Z001): rows of 10 keys at most, the keys that were missing are there, every letter key has its kana,
 //   カナ and GRPH are taps (A -> チ / graphic, again -> A; the button does not stay lit), SHIFT: a tap for one key, held
 //   for every key meanwhile; F turns the digits into F1-F10 for one key; DEL in the top row, TAB beside SPACE,
 //   the ten-key is placed as on the real MZ-2000 (ENT = CR, two rows high), and the ten-key and TAB reach the MZ.  Saves /tmp/osk_keys.png and /tmp/osk_fn.png.
-//   node test/osk_keys_test.js   (needs rom/BASIC.mzt)
+//   node test/osk_keys_test.js   (needs basic2k/out/2KBASIC.mzt)
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require(process.env.PW || '/opt/npm-tools/node_modules/playwright');
 const root = path.join(__dirname, '..', 'web');
-const basic = path.join(__dirname, '..', 'rom', 'BASIC.mzt');
-if (!fs.existsSync(basic)) { console.log('no rom/BASIC.mzt: skipped'); process.exit(0); }
+// 2K BASIC (built in CI by tools/ci_basic_out.js) reads the keys as MZ-1Z001 does; MZ_BASIC=rom/BASIC.mzt for the real one
+const basic = path.resolve(__dirname, '..', process.env.MZ_BASIC || 'basic2k/out/2KBASIC.mzt');
+if (!fs.existsSync(basic)) { console.log('no ' + basic + ' (node tools/ci_basic_out.js makes it)'); process.exit(1); }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/, '/index.html')); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
 srv.listen(0, async () => {
   const port = srv.address().port, errs = [];
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await p.goto(`http://127.0.0.1:${port}/`);
@@ -41,7 +42,7 @@ srv.listen(0, async () => {
   const res = [];
   const check = (name, cond, info) => { res.push(cond); console.log((cond ? 'ok  ' : 'NG  ') + name + (info ? ' (' + info + ')' : '')); };
   const tabs = await p.evaluate(() => Array.from(document.querySelectorAll('#osk .tabs button')).map(t => t.textContent).filter(t => !/編集/.test(t)));
-  check('tabs ゲーム / 文字 / テンキー', tabs.slice(0, 3).join('/') === 'ゲーム/文字/テンキー', tabs.join('/'));
+  check('tabs ゲーム / 実機 / 文字 / テンキー', tabs.slice(0, 4).join('/') === 'ゲーム/実機/文字/テンキー', tabs.join('/'));
   // ゲーム (標準: BASIC has no author's keys): SHIFT in the last row (BREAK is not there), held only while touched
   await tab('ゲーム');
   const std = await p.evaluate(() => Array.from(document.querySelectorAll('#osk .pane.show .side .k')).map(k => k.dataset.n).filter(Boolean));

@@ -10,7 +10,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, decodeURICom
 srv.listen(0, async () => {
   const u = `http://127.0.0.1:${srv.address().port}/`, errs = []; let fails = 0;
   const ck = (n, ok, d) => { console.log((ok ? 'ok   ' : 'FAIL ') + n + (d !== undefined ? ' (' + d + ')' : '')); if (!ok) fails++; };
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   const open = async (vp, extra) => { const p = await b.newPage(Object.assign({ viewport: vp }, extra || {})); p.on('pageerror', e => errs.push(String(e))); await p.goto(u); await p.waitForTimeout(800); return p; };
   const groups = p => p.$$eval('#demoGroups .demoGrp', gs => gs.map(g => ({ fam: g.dataset.fam, head: g.querySelector('.demoHead b').textContent, now: !!g.querySelector('.demoHead .now'),
     n: g.querySelectorAll('.demoCard').length, titles: [...g.querySelectorAll('.demoCard span')].map(s => s.firstChild.textContent.trim()) })));

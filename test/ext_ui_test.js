@@ -1,10 +1,10 @@
 // ext_ui_test.js -- the expansion devices in the page (2026-12-01): the printer box + BASIC's PRINT/P shows the text,
 //   the MZ-1R12 (load an image, '/' held at power on boots it, what a program writes is kept after a reload), the
-//   kanji ROM rows (the board is in at once).  Needs rom/BASIC.mzt for the printer part.
+//   kanji ROM rows (the board is in at once).  The printer part runs 2K BASIC (MZ_BASIC=rom/BASIC.mzt for MZ-1Z001).
 //   node test/ext_ui_test.js
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require(process.env.PW || '/opt/npm-tools/node_modules/playwright');
 const R = path.join(__dirname, '..'), root = R + '/web';
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/, '/index.html')); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
@@ -15,7 +15,7 @@ const img = new Uint8Array(32768).fill(0xff); img.set([0x00, 0x3E, 0x4F, 0x32, 0
 const kan = new Uint8Array(131072); for (let i = 0; i < kan.length; i++) kan[i] = (i * 7 + 3) & 0xff; fs.writeFileSync(tmp + '/KANJI.ROM', kan);
 srv.listen(0, async () => {
   const port = srv.address().port, errs = [];
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
   const p = await b.newPage({ viewport: { width: 1100, height: 1600 } });
   p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(800);
@@ -23,9 +23,11 @@ srv.listen(0, async () => {
   await p.click('#foldExt summary'); await p.waitForTimeout(200);
   ok('starts with nothing attached', !(await p.isChecked('#lptOn')) && !(await p.isChecked('#sramOn')));
   // printer
-  if (fs.existsSync(R + '/rom/BASIC.mzt')) {
+  const BASIC = path.resolve(R, process.env.MZ_BASIC || 'basic2k/out/2KBASIC.mzt');
+  ok('printer: ' + path.relative(R, BASIC) + ' is there', fs.existsSync(BASIC));
+  if (fs.existsSync(BASIC)) {
     await p.check('#lptOn');
-    await p.setInputFiles('#file', R + '/rom/BASIC.mzt'); await p.waitForTimeout(400);
+    await p.setInputFiles('#file', BASIC); await p.waitForTimeout(400);
     await p.mouse.click(500, 300);
     for (let i = 0; i < 60 && !/Ready\n$/.test(await scr()); i++) await p.waitForTimeout(500);
     await p.locator('#screen').focus().catch(() => {});

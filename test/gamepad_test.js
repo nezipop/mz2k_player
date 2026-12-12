@@ -5,7 +5,7 @@ const http=require('http'),fs=require('fs'),path=require('path');const {chromium
 const root=path.join(__dirname,'..','web');const types={'.html':'text/html','.js':'text/javascript'};
 const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/,'/index.html'));fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();return}r.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});r.end(d)})});
 srv.listen(0,async()=>{const port=srv.address().port,errs=[];
-const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'});const ctx=await b.newContext({viewport:{width:900,height:700}});
+const b=await chromium.launch({executablePath: process.env.CHROME || '/usr/bin/google-chrome'});const ctx=await b.newContext({viewport:{width:900,height:700}});
 const INIT=()=>{
   window.__pad={connected:true,index:0,id:'Mock Pad (STANDARD GAMEPAD Vendor: 0000)',mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
   window.__present=false;navigator.getGamepads=()=>[window.__present?window.__pad:null,null,null,null];

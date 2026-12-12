@@ -4,7 +4,7 @@
 //   disk are not asked about.   node test/sheath_disk_ui_test.js   (testsw/MZ-2000_S-OS_SWORD_J1300.d88)
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require(process.env.PW || '/opt/npm-tools/node_modules/playwright');
 const R = path.join(__dirname, '..'), root = R + '/web', SOS = R + '/testsw/MZ-2000_S-OS_SWORD_J1300.d88';
 if (!fs.existsSync(SOS)) { console.log('skipped (no S-OS disk)'); process.exit(0); }
 const { MZ } = require('../web/js/mz.js');
@@ -20,7 +20,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/, '/index.html')); fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
 srv.listen(0, async () => {
   const port = srv.address().port, errs = [];
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = async () => { const ctx = await b.newContext({ viewport: { width: 1100, height: 1400 } }); const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(800); return { ctx, p }; };
   const dlg = p => p.evaluate(() => document.getElementById('dlg').hidden ? '' : document.getElementById('dlgText').textContent);
   const scr = p => p.evaluate(() => { const w = mz.e8 & 0x20 ? 80 : 40; let t = ''; for (let r = 0; r < 25; r++) { let l = ''; for (let c = 0; c < w; c++) { const ch = mz.txt[r * w + c]; l += ch >= 32 && ch < 127 ? String.fromCharCode(ch) : ' '; } t += l.trimEnd() + '\n'; } return t; });

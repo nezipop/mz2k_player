@@ -6,7 +6,7 @@ const cases=[['testsw/BlackOnion.mze',/LIFE[\s\S]*FLOOR/,0x20],['testsw/SPY0011.
 if(!cases.length){console.log('skip (no testsw/*.mze)');process.exit(0);}
 const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/,'/index.html'));fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();return}r.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});r.end(d)})});
 srv.listen(0,async()=>{const port=srv.address().port,errs=[];let ok=true;
-const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'});
+const b=await chromium.launch({executablePath: process.env.CHROME || '/usr/bin/google-chrome'});
 for(const [file,want,w80] of cases){
   const p=await (await b.newContext({viewport:{width:1100,height:1000}})).newPage();p.on('pageerror',e=>errs.push(String(e)));
   await p.goto(`http://127.0.0.1:${port}/`);await p.waitForTimeout(600);
