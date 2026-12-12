@@ -290,8 +290,14 @@
     //   monitor's entries (CALL 0003h ... 0047h) at least twice.
     //   MZ-700 (2026-12-10): as the 80K, and also switches its banks (OUT E0h-E6h) or writes its colour V-RAM (LD HL / DE /
     //   BC / (nn),A / A,(nn) with D800h-DFFFh) -> 'mz700'.  (An 80K program runs on the 700 too.)
+    //   2026-12-12 (seiji: an 80K tape, UCHOTOS, was called a 700 one): its IX code made those byte patterns -
+    //   LD (IX+1),E0h + DD... = DD 36 [01 E0 DD], LD A,(3021h) + LD (IX..) = [3A 21 30] DD.  So DDh as the high byte
+    //   (also the IX prefix) and a displacement inside an IX / IY instruction do not count.
     static guessModel(body) {
       let f4 = 0, f67 = 0, outs = 0, k80 = 0, b700 = 0, col = 0;
+      // IX / IY instructions with a displacement (DD/FD op d ...): d is no opcode (LD (IX+1),E0h = DD 36 01 E0)
+      const IXD = new Set([0x34, 0x35, 0x36, 0x46, 0x4E, 0x56, 0x5E, 0x66, 0x6E, 0x7E, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x77,
+        0x86, 0x8E, 0x96, 0x9E, 0xA6, 0xAE, 0xB6, 0xBE, 0xCB]);
       const ENTRY = new Set([0x03, 0x06, 0x09, 0x0C, 0x0F, 0x12, 0x15, 0x18, 0x1B, 0x1E, 0x21, 0x24, 0x27, 0x2A, 0x2D, 0x30, 0x33, 0x3B, 0x3E, 0x41, 0x44, 0x47]);
       for (let i = 0; i + 1 < body.length; i++) {
         const o = body[i], p = body[i + 1];
@@ -299,7 +305,8 @@
         if ((o === 0x32 || o === 0x3A || o === 0x21) && p <= 0x08 && body[i + 2] === 0xE0) k80++;
         if (o === 0xCD && ENTRY.has(p) && body[i + 2] === 0x00) k80++;
         if (o === 0xD3 && p >= 0xE0 && p <= 0xE6) b700++;
-        if ((o === 0x21 || o === 0x11 || o === 0x01 || o === 0x32 || o === 0x3A) && body[i + 2] >= 0xD8 && body[i + 2] <= 0xDF) col++;
+        if ((o === 0x21 || o === 0x11 || o === 0x01 || o === 0x32 || o === 0x3A) && body[i + 2] >= 0xD8 && body[i + 2] <= 0xDF &&
+            body[i + 2] !== 0xDD && !(i >= 2 && (body[i - 2] === 0xDD || body[i - 2] === 0xFD) && IXD.has(body[i - 1]))) col++;
       }
       if (f67) return 'mz2000';
       if (f4) return 'mz80b';
