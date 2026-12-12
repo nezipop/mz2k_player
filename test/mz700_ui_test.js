@@ -75,7 +75,7 @@ srv.listen(0, async () => {
   ck('let go', k[0] === 0 && k[1] === 0, k.join());
   await p.setInputFiles('#file', path.join(tmp, 'OKTEST.mzt')); await p.waitForTimeout(1200);
   if (await p.isVisible('#dlg')) { console.log('dialog: ' + await p.textContent('#dlgText')); await p.click('#dlgBtns button'); }
-  const s2 = await p.evaluate(() => ({ ok: [mz.vram[400], mz.vram[401]].join(), col: mz.vram[0x800 + 400], started: mz.started, name: mz.bootName, guess: Tape.guessModel(mz.tape.files[0].body) }));
+  const s2 = await p.evaluate(() => ({ ok: [mz.vram[400], mz.vram[401]].join(), col: mz.vram[0x800 + 400], started: mz.started, name: mz.bootName, guess: Tape.guessModel(mz.tape.files[0].body, mz.tape.files[0].load, mz.tape.files[0].exec) }));
   ck('a tape opened is started by the machine (taken as an MZ-700 tape)', s2.ok === '15,11' && s2.col === 0x60 && s2.started && s2.name === 'OKTEST' && s2.guess === 'mz700', JSON.stringify(s2));
   const px = await p.evaluate(() => { const out = new Uint32Array(640 * 400); mz.render400(out, null, document.getElementById('monitor').value); return [out[10 * 16 * 640 + 0].toString(16), out[0].toString(16), document.getElementById('monitor').value]; });
   ck('in colour (the 機種\'s default monitor): OK\'s place black (yellow on black), the rest blue', px[0] === 'ff000000' && px[1] === 'ffff0000' && px[2] === 'color', px.join());
