@@ -10,7 +10,7 @@
 ;   6 VB-R  1 during the vertical blanking only (the yardstick for 3)
 ;   7 ROMF  8 x CALL to a RET in the monitor ROM (the first C9h found in 0000h-0FFFh): does fetching from the ROM wait?
 ;   8 RAMF  8 x CALL to a RET in the RAM (the yardstick for 7)
-;   (V1, 2026-12-11, seiji's MZ-700: 36550 15720 03720 33792 15720 09048)
+;   (V2, 2026-12-11, seiji's MZ-700: 36550 15720 03720 33792 15720 09048 13466 13884)
 	ORG	1200h
 
 START:

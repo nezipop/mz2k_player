@@ -33,9 +33,9 @@ ok('it ends in 11 s and shows its numbers', on.done && off.done && /DONE/.test(o
 const [ram, vram, vblk, rom, vrd, vbram, romf, ramf] = on.res;
 ok('without the wait: V-RAM as fast as the RAM', off.res[1] === off.res[0] && off.res[4] === off.res[0], off.res.join(' '));
 ok('with them: V-RAM writes and reads at 0.43 of the RAM, the same in the vertical blanking, the ROM 1 T a byte', Math.abs(vram / ram - 0.43) < 0.01 && vrd === vram && vblk < 0.45 * vbram && rom < ram, on.res.join(' '));
-ok('8 CALLs a turn: the ROM\'s RET as fast as the RAM\'s here (fetches do not wait)', romf === ramf && ramf > 13000, romf + ' ' + ramf);
-// the real MZ-700's numbers (seiji's machine): [RAM, VRAM, VBLK, ROM, VRD, VB-R] (V1; V2 adds ROMF, RAMF)
-const REAL = [36550, 15720, 3720, 33792, 15720, 9048];   // 2026-12-11, seiji's MZ-700 (photo in the project thread)
+ok('8 CALLs a turn: a RET fetched from the ROM 1 T slower', romf < ramf && Math.abs(ramf * 258 / 266 - romf) < 30, romf + ' ' + ramf);
+// the real MZ-700's numbers (seiji's machine): [RAM, VRAM, VBLK, ROM, VRD, VB-R, ROMF, RAMF]
+const REAL = [36550, 15720, 3720, 33792, 15720, 9048, 13466, 13884];   // 2026-12-11, seiji's MZ-700 (V2; photos in the project thread)
 if (REAL) ok('the player\'s numbers within 2 % of the real machine\'s', REAL.every((v, i) => Math.abs(on.res[i] - v) <= 0.02 * v), on.res.join(' ') + ' / ' + REAL.join(' '));
 else console.log('skip: no real MZ-700 numbers yet (REAL)');
 console.log(bad ? 'FAILED: ' + bad : 'vwait700: all OK');
