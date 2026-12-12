@@ -1,25 +1,29 @@
-# The checks that need nothing private (test/ci.sh): on every pull request (not drafts), and by hand (Actions -> tests -> Run).
+# The checks that need nothing private (test/ci.sh): on every pull request (drafts too), on every push to main, and by
+#   hand (Actions -> tests -> Run).
 #   No Sharp ROM or received software is here, so the tests that need them skip themselves; 2K BASIC's tapes come from
 #   the copy the page carries (tools/ci_basic_out.js).  Chrome is the runner's own; Playwright drives it.
 #
-# Minutes (the free plan has 2,000 a month): a push to main does NOT run the tests again -- the pull request it came from
-#   already ran them on the same code.  A manual run tests main in full.  A newer push to a pull request cancels the run
-#   still going for it.  A draft pull request runs nothing until it is marked ready.
-# Speed: the tests are split into groups (tools/ci_plan.js).  A pull request runs only the groups its changed files need,
-#   packed into a few jobs of about 8 minutes ("shards"), because every job is billed rounded up to a whole minute.
+# Merging: main has a ruleset that requires the check "tests ok" (the last job below) and a pull request.  "tests ok" is
+#   green when the plan job passed and the test jobs passed, or had nothing to run (a change to docs only).
+#   In an emergency the owner sets the ruleset's enforcement to Disabled (Settings -> Rules -> Rulesets), then back.
+# Minutes: this repository is public, so GitHub-hosted runners cost nothing.  A pull request still runs only the groups
+#   its changed files need (tools/ci_plan.js), packed into jobs of about 8 minutes ("shards"); a push to main and a
+#   manual run test everything, which also checks two pull requests merged one after the other.  A newer push to a
+#   pull request cancels the run still going for it.
 #   tools/check_public.js (no ROM/software in web/) runs in the plan job every time.
-#   This is a private repository on the free plan, so GitHub offers no required checks: nothing here blocks a merge.
+#   Drafts run too: skipping them once let a draft run cancel the real one when the PR was marked ready (PR #3).
 name: tests
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
   workflow_dispatch:
 concurrency:
   group: tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   plan:
-    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -74,3 +78,15 @@ jobs:
           name: test-logs-${{ matrix.group }}
           path: test/ci-logs/
 
+  # The one check main requires (by this name).  The run jobs' names change with the groups, so they cannot be required.
+  ok:
+    name: tests ok
+    needs: [plan, run]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          echo "plan: ${{ needs.plan.result }}  run: ${{ needs.run.result }}"
+          [ "${{ needs.plan.result }}" = success ] || exit 1
+          case "${{ needs.run.result }}" in success|skipped) ;; *) exit 1 ;; esac
