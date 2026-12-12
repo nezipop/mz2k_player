@@ -15,16 +15,16 @@ fi
 [ -f testsw/BUG_FIRE.mtw ] && { echo "== BUG FIRE (MTW: monitor + recording)"; node test/bugfire_test.js | tail -1; }
 echo "== Chrome"; node test/browser_check.js | tail -1
 echo "== Chrome: sound at every speed (same pitch)"; node test/speed_sound_test.js | tail -1
-[ -f rom/BASIC.mzt ] && { echo "== English keyboard: SHIFT before the key (BASIC)"; node test/kb_race.js | tail -1; }
-[ -f rom/BASIC.mzt ] && { echo "== Chrome: screen keyboard 文字 / 機能 (phone width)"; node test/osk_keys_test.js | tail -1; }
-[ -f rom/BASIC.mzt ] && { echo "== Chrome: GRPH / カナ keys (Alt, 変換, 右 Alt on US)"; node test/kb_kana_test.js | tail -1; }
-[ -f rom/BASIC.mzt ] && { echo "== Chrome: left and right SHIFT"; node test/kb_shift_test.js | tail -1; }
-[ -f rom/BASIC.mzt ] && { echo "== Chrome: a lost keyup (Shift / Alt / Cmd): keys let go"; node test/kb_stale_test.js | tail -1; }
+{ echo "== English keyboard: SHIFT before the key (2K BASIC)"; node test/kb_race.js | tail -1; }
+{ echo "== Chrome: screen keyboard 文字 / 機能 (phone width)"; node test/osk_keys_test.js | tail -1; }
+{ echo "== Chrome: GRPH / カナ keys (Alt, 変換, 右 Alt on US)"; node test/kb_kana_test.js | tail -1; }
+{ echo "== Chrome: left and right SHIFT"; node test/kb_shift_test.js | tail -1; }
+{ echo "== Chrome: a lost keyup (Shift / Alt / Cmd): keys let go"; node test/kb_stale_test.js | tail -1; }
 echo "== Chrome: game keys free (size, drag, delete; the older rows profile still reads)"; node test/pad_free_test.js | tail -1
 echo "== Chrome: external game controller (mocked Gamepad API)"; node test/gamepad_test.js | tail -1
 echo "== Chrome: game keys edited with a finger (taps, drag, the page stays still)"; node test/pad_touch_test.js | tail -1
 echo "== Chrome: the demo games' presets (pad, one button per action, the keys pressed)"; node test/pad_presets_test.js | tail -1
-[ -f rom/BASIC.mzt ] && { echo "== Chrome: English keyboard (BASIC)"; node test/kb_us_test.js | tail -1; echo "== Chrome: English keyboard, typed fast (40 ms)"; KB_DELAY=40 node test/kb_us_test.js | tail -1; }
+{ echo "== Chrome: English keyboard (2K BASIC)"; node test/kb_us_test.js | tail -1; echo "== Chrome: English keyboard, typed fast (40 ms)"; KB_DELAY=40 node test/kb_us_test.js | tail -1; }
 [ -f rom/BASIC_1Z002.mzt ] && [ -f testsw/BlackOnion.cas ] && { echo "== Chrome: EmuZ .cas (MZ-1Z002 + BLACK ONION)"; node test/cas_test.js | tail -1; }
 [ -f rom/BASIC_1Z002.mzt ] && [ -f testsw/SPY0011.mzt ] && { echo "== Chrome: SPY 0011 (MZ-1Z002, CONSOLE C80)"; node test/spy_test.js | tail -1; }
 ls testsw/*.mze >/dev/null 2>&1 && { echo "== Chrome: EmuZ-2000 TF .mze (BLACK ONION / SPY 0011)"; node test/mze_test.js | tail -1; }

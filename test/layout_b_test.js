@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, decodeURICom
 srv.listen(0, async () => {
   const u = `http://127.0.0.1:${srv.address().port}/`, errs = []; let fails = 0;
   const ck = (n, ok, d) => { console.log((ok ? 'ok   ' : 'FAIL ') + n + (d !== undefined ? ' (' + d + ')' : '')); if (!ok) fails++; };
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   const open = async (vp, extra) => { const p = await b.newPage(Object.assign({ viewport: vp }, extra || {})); p.on('pageerror', e => errs.push(String(e))); await p.goto(u); await p.waitForTimeout(800); return p; };
   const vis = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; }, sel);
   // ---- PC, wide

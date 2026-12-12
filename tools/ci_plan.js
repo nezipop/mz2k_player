@@ -4,6 +4,8 @@
 //   node tools/ci_plan.js plan < files.txt     -> JSON array of the groups to run for those changed files
 //   node tools/ci_plan.js groups               -> JSON array of every group
 //   node tools/ci_plan.js shards [all] < files -> the groups to run, packed into CI jobs: JSON array like ["ui_a+kb", ...]
+//   node tools/ci_plan.js romtests GROUP|A+B|all -> the tests of those groups that need Sharp ROMs or received software
+//                                                (tools/rom_tests.sh runs them where the files are; CI skips them)
 // Why shards: GitHub bills every job rounded UP to a whole minute (plus ~15 s of setup), so 12 jobs of 20-150 s cost
 //   ~24 billed minutes for ~15 minutes of tests.  Packing the groups into jobs of about SHARD_S seconds costs ~16-17.
 // A new test goes into one group below (test/ci.sh runs `all` by default and refuses unknown names in groups).
@@ -23,8 +25,30 @@ const GROUPS = {
   ui_b: 'scanline_test machine_art_test fold_test disk_open_drive1_test crisp_test ext_ui_test screen_fit_test usability_test land_test tablet_land_test',
 };
 const ALL = Object.keys(GROUPS);
+// The CI tests that check something only with files that cannot be in the repository (rom*/ = the user's Sharp ROMs,
+//   testsw/ = software received from others).  Without them they skip all or part of their checks; CI passes anyway.
+//   The value says what they look for (tools/rom_tests.sh prints it when a file is missing).
+const ROM_TESTS = {
+  basic2k_80b_test: 'testsw/SB5520.mzt', basic2k_arith_test: 'rom/BASIC.mzt', basic2k_color_test: 'rom/BASIC_1Z002.mzt',
+  basic2k_cspeed_test: 'rom/BASIC_1Z002.mzt', basic2k_entry_test: 'rom/BASIC.mzt',
+  basic2k_fixes_test: 'rom/BASIC.mzt rom/BASIC_1Z002.mzt testsw/BlackOnion.cas', basic2k_graph_test: 'rom/BASIC.mzt',
+  basic2k_input_test: 'rom/BASIC.mzt', basic2k_keys_test: 'rom/BASIC.mzt', basic2k_literal_test: 'rom/BASIC.mzt',
+  basic2k_misc_test: 'rom/BASIC.mzt', basic2k_mon_test: 'rom/BASIC.mzt rom/BASIC_1Z002.mzt testsw/SB5520.mzt',
+  basic2k_music_test: 'rom/BASIC.mzt', basic2k_print_test: 'rom/BASIC.mzt', basic2k_printer_test: 'rom/BASIC.mzt',
+  basic2k_run_test: 'rom/BASIC.mzt', basic2k_speed_test: 'rom/BASIC.mzt', basic2k_store_test: 'rom/BASIC.mzt',
+  basic2k_tape_test: 'rom/BASIC.mzt testsw/basic/', basic2k_ui_test: 'testsw/basic/',
+  mon80k_test: 'rom80k/ (SP-1002)', mon700_test: 'rom700/ (a 700 monitor)', mz80k_test: 'rom80k/', mz700_test: 'rom700/',
+  ipl_kind_test: 'rom/IPL.ROM rom2200/IPL.ROM rom80b/IPL.rom', ipl_menu_test: 'rom/IPL.ROM (mz80b, mz2200: tools/rom_tests.sh)',
+  state_test: 'testsw/SB5510.mzf testsw/HYDLIDE.mzt testsw/F2.mtw', ext_devices_test: 'rom/BASIC.mzt rom/IPL.ROM rom80b/IPL.rom testsw/SB5520.mzt',
+  bugfire_test: 'rom/IPL.ROM testsw/BUG_FIRE.mtw', kanji_rom_test: 'rom/KANJI.ROM rom/KANJIDIC.ROM',
+  rom_autotape_test: 'rom/IPL.ROM rom80b/IPL.rom testsw/RUPTUS.mzt', sheath_disk_test: 'testsw/MZ-2000_S-OS_SWORD_J1300.d88',
+  sheath_test: 'testsw/PAQLEE.MZT', mze_test: 'testsw/*.mze', cas_test: 'rom/BASIC_1Z002.mzt testsw/BlackOnion.cas',
+  spy_test: 'rom/BASIC_1Z002.mzt testsw/SPY0011.mzt', tape_note_test: 'rom/IPL.ROM testsw/Aerial.mzt testsw/RUPTUS.mzt',
+  green_note_test: 'testsw/Aerial.mzt', sheath_ui_test: 'testsw/PAQLEE.MZT', sheath_disk_ui_test: 'testsw/MZ-2000_S-OS_SWORD_J1300.d88',
+  reset_all_test: 'rom/IPL.ROM',
+};
 // Seconds each group's tests took on GitHub (December 2026, ubuntu-latest); only used to pack groups into jobs.
-const EST = { emu: 30, basic: 20, kb: 60, autosave: 125, autosave2: 25, demo: 110, demo2: 25, pad: 80, pad2: 108,
+const EST = { emu: 30, basic: 20, kb: 340, autosave: 125, autosave2: 25, demo: 110, demo2: 25, pad: 80, pad2: 108,
   ui_a: 150, ui_b: 122, ui_c: 60 };
 const SHARD_S = 480;  // aim for jobs of about 8 minutes: fewer round-ups, while a full run still ends in ~9 minutes
 function shards(groups) {
@@ -42,7 +66,7 @@ const BROWSER = ['kb', 'autosave', 'autosave2', 'demo', 'demo2', 'pad', 'pad2', 
 const RULES = [
   [/^(\.github\/workflows\/tests\.yml|test\/ci\.sh|tools\/ci_plan\.js|tools\/ci_basic_out\.js)$/, ALL],
   [/^test\/([A-Za-z0-9_]+)\.js$/, m => ALL.filter(g => GROUPS[g].split(' ').includes(m[1]))], // only the test itself
-  [/^(README\.md|.*\.md|.*\.txt|LICENSE.*|py_model\/.*|tools\/(export_public\.sh|wav2mzt\.py|demo_thumbs\.js|basic_trace\.js|play_pages\.py))$/, []],
+  [/^(README\.md|.*\.md|.*\.txt|LICENSE.*|py_model\/.*|tools\/(export_public\.sh|wav2mzt\.py|demo_thumbs\.js|basic_trace\.js|play_pages\.py|rom_tests\.sh))$/, []],
   [/^web\/play\//, ['ui_a']],                                    // the link pages (tools/play_pages.py): url_demo_test
   [/^web\/(img|icons)\/|^web\/(manifest\.webmanifest|sw\.js)$/, ['ui_a', 'ui_b', 'ui_c', 'autosave', 'autosave2']],
   [/^web\/js\/gamepad\.js$/, ['pad', 'pad2']],
@@ -69,15 +93,21 @@ function tests(g) {
   const parts = g.split('+'); if (parts.some(x => !GROUPS[x])) return [];
   return parts.flatMap(x => GROUPS[x].split(' ')).filter(Boolean);
 }
-module.exports = { GROUPS, plan, tests, shards };
+module.exports = { GROUPS, ROM_TESTS, plan, tests, shards };
 if (require.main === module) {
   const [cmd, arg] = process.argv.slice(2);
   if (cmd === 'tests') {
     const t = tests(arg); if (!t.length) { console.error('unknown group ' + arg); process.exit(2); }
     const all = tests('all'); if (new Set(all).size !== all.length) { console.error('a test is in two groups'); process.exit(2); }
     console.log(t.join(' '));
-  } else if (cmd === 'groups') console.log(JSON.stringify(ALL));
+  } else if (cmd === 'romtests') {
+    const all = tests('all'), lost = Object.keys(ROM_TESTS).filter(x => !all.includes(x));
+    if (lost.length) { console.error('ROM_TESTS not in any group: ' + lost.join(' ')); process.exit(2); }
+    const t = tests(arg || 'all'); if (!t.length) { console.error('unknown group ' + arg); process.exit(2); }
+    console.log(t.filter(x => ROM_TESTS[x]).join(' '));
+  } else if (cmd === 'need') console.log(ROM_TESTS[arg] || '');
+  else if (cmd === 'groups') console.log(JSON.stringify(ALL));
   else if (cmd === 'shards') console.log(JSON.stringify(shards(arg === 'all' ? ALL : plan(require('fs').readFileSync(0, 'utf8').split('\n')))));
   else if (cmd === 'plan') console.log(JSON.stringify(plan(require('fs').readFileSync(0, 'utf8').split('\n'), arg === 'all')));
-  else { console.error('usage: ci_plan.js tests GROUP|A+B|all | plan [all] < files | shards [all] < files | groups'); process.exit(2); }
+  else { console.error('usage: ci_plan.js tests GROUP|A+B|all | romtests GROUP|A+B|all | need TEST | plan [all] < files | shards [all] < files | groups'); process.exit(2); }
 }

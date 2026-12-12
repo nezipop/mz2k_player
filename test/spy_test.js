@@ -8,7 +8,7 @@ const basic=path.join(top,'rom/BASIC_1Z002.mzt'),cas=path.join(top,'testsw/SPY00
 if(!fs.existsSync(basic)||!fs.existsSync(cas)){console.log('skip (no rom/BASIC_1Z002.mzt or testsw/SPY0011.mzt)');process.exit(0);}
 const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/,'/index.html'));fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();return}r.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});r.end(d)})});
 srv.listen(0,async()=>{const port=srv.address().port,errs=[];
-const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'});const p=await (await b.newContext({viewport:{width:1100,height:1000}})).newPage();
+const b=await chromium.launch({executablePath: process.env.CHROME || '/usr/bin/google-chrome'});const p=await (await b.newContext({viewport:{width:1100,height:1000}})).newPage();
 p.on('pageerror',e=>errs.push(String(e)));
 await p.goto(`http://127.0.0.1:${port}/`);await p.waitForTimeout(600);
 await p.selectOption('#model','mz2200');await p.waitForTimeout(300);

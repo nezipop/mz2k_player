@@ -11,7 +11,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, decodeURICom
 let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + m); };
 srv.listen(0, async () => {
   const port = srv.address().port, errs = [];
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   const ctx = await b.newContext({ viewport: { width: 430, height: 900 }, isMobile: true, hasTouch: true }), p = await ctx.newPage();
   p.on('pageerror', e => errs.push(String(e)));
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(600);

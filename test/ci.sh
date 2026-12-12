@@ -2,6 +2,7 @@
 # ci.sh -- the checks that need nothing private (no Sharp ROM, no received software): GitHub Actions runs this on every
 #   pull request and on main (.github/workflows/tests.yml).  Locally: sh test/ci.sh  (the tests that find rom/ or testsw/
 #   then also run their full checks).  A test fails on a non-zero exit, or on FAIL / NG / FAILED in its output.
+#   The tests that need those files are listed in tools/ci_plan.js (ROM_TESTS); tools/rom_tests.sh runs them.
 #   Left out: basic2k_list_test, basic2k_pic_test (need the SD builds of 2K BASIC: z80as), and the tools that take a ROM
 #   or a disk as an argument (ipl_compare, iowait_scan, basic_tape_test, mz80b_test) or only measure (vram_speed).
 cd "$(dirname "$0")/.." || exit 1

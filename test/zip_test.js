@@ -32,7 +32,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, decodeURICom
 srv.listen(0, async () => {
   const port = srv.address().port, errs = []; let fails = 0;
   const ck = (n, ok, d) => { console.log((ok ? 'ok   ' : 'FAIL ') + n + (d !== undefined ? ' (' + d + ')' : '')); if (!ok) fails++; };
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   const p = await b.newPage({ viewport: { width: 1000, height: 900 } }); p.on('pageerror', e => errs.push(String(e)));
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(600);
   const names = () => p.evaluate(() => [...document.querySelectorAll('#drives .row .name')].map(e => e.textContent));

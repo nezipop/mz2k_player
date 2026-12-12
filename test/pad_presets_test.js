@@ -21,7 +21,7 @@ const GAMES=[
   {sel:'[data-demotape="demo/TANUKI_TUMBLE.mzt"]',name:'TANUKI TUMBLE',id:'g260336d9',pad:'cross',keys:{'蹴る':'2:4','ジャンプ':'3:2'},cells:'⏸ 4,0 1x1 | 蹴る 0,1 2x1 | ジャンプ 2,1 2x1'},
 ];
 srv.listen(0,async()=>{const port=srv.address().port,errs=[];
-const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'});const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const p=await ctx.newPage();
+const b=await chromium.launch({executablePath: process.env.CHROME || '/usr/bin/google-chrome'});const ctx=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const p=await ctx.newPage();
 p.on('pageerror',e=>errs.push(String(e)));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
 await p.goto(`http://127.0.0.1:${port}/`);await p.waitForTimeout(600);
 await p.click('#oskBtn');let first=true;

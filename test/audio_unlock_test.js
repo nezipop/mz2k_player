@@ -21,7 +21,7 @@ const FAKE = `(() => {
 })();`;
 srv.listen(0, async () => {
   const port = srv.address().port; let bad = 0; const ck = (n, ok) => { console.log((ok ? 'OK ' : 'NG ') + n); if (!ok) bad++; };
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
   for (const muted of [false, true]) {
     const cx = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
     await cx.addInitScript(FAKE);

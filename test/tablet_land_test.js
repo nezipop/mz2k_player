@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, decodeURICom
 srv.listen(0, async () => {
   const u = `http://127.0.0.1:${srv.address().port}/`, errs = []; let fails = 0;
   const ck = (n, ok, d) => { console.log((ok ? 'ok   ' : 'FAIL ') + n + (d !== undefined ? ' (' + d + ')' : '')); if (!ok) fails++; };
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   const box = p => p.evaluate(() => { const r = s => { const e = document.querySelector(s), b = e.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), w: Math.round(b.width), shown: getComputedStyle(e).display !== 'none' }; };
     return { ih: innerHeight, iw: innerWidth, header: r('header'), screen: r('#screenWrap'), bar: r('.bar.main'), osk: r('#osk'), land: r('#landOsk') }; });
   const open = async (w, h) => { const c = await b.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }); const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e))); await p.goto(u); await p.waitForTimeout(900); return [c, p]; };

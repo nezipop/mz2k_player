@@ -15,7 +15,7 @@ const srv = http.createServer((q, r) => {
 const res = []; const ck = (name, ok) => { res.push(ok); console.log((ok ? 'ok   ' : 'FAIL ') + name); };
 srv.listen(0, async () => {
   const port = srv.address().port;
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
   const art = p => p.evaluate(() => { const a = document.getElementById('machineArt'); return { shown: !a.hidden && a.complete && a.naturalWidth > 0, src: a.getAttribute('src'), cls: document.getElementById('screenWrap').classList.contains('art'), msg: !document.getElementById('msg').hidden }; });
   let p = await b.newPage({ viewport: { width: 1100, height: 1000 } });
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(1000);

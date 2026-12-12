@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, decodeURICom
 srv.listen(0, async () => {
   const u = `http://127.0.0.1:${srv.address().port}/`, errs = []; let fails = 0;
   const ck = (n, ok, d) => { console.log((ok ? 'ok   ' : 'FAIL ') + n + (d !== undefined ? ' (' + d + ')' : '')); if (!ok) fails++; };
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   const words = p => p.evaluate(() => { const g = document.querySelector('#msg .go'), vis = e => e.offsetParent !== null || getComputedStyle(e).display !== 'none';
     const t = [...g.querySelectorAll('span')].filter(e => getComputedStyle(e).display !== 'none').map(e => e.textContent).join('|'); return { t, color: getComputedStyle(g.querySelector('b span:not([style*=none])') || g.querySelector('b')).color }; });
   const lap = p => p.evaluate(() => { const a = document.getElementById('machineArt').getBoundingClientRect(), g = document.querySelector('#msg .go b').getBoundingClientRect();   // (the first line of words)

@@ -36,7 +36,7 @@ fs.writeFileSync(path.join(tmp, 'OKTEST.mzt'), Buffer.concat([Buffer.from(h), Bu
 process.on('unhandledRejection', e => { console.log('FAIL ' + e); process.exit(1); });
 srv.listen(0, async () => {
   const port = srv.address().port, errs = [];
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
   p.on('pageerror', e => errs.push(String(e)));
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(800);
