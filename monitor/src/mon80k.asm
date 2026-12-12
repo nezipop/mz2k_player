@@ -57,13 +57,15 @@ ROWS	EQU	25
 HALFDAY	EQU	43200		; seconds in 12 hours
 	IF	MZ700
 SECDIV	EQU	15700		; counter 1: the lines, 15.7 kHz -> one pulse a second
-WLH	EQU	99		; the write delays (DEC A loops, 16 T a turn): long high 1612 T, low 1670 T,
-WLL	EQU	100		;   short high 816 T, low 890 T
-WSH	EQU	50
-WSL	EQU	52
-RBITW	EQU	72		; RBIT: looks again about 1200 T after RDATA rises
+; (the MZ-700 makes each byte read from the ROM 1 T longer, fetches too (a real MZ-700, test/hw/VWAIT700): a DEC A / JR NZ
+;   turn is 19 T, not 16; DEC BC / LD A,B / OR C / JR NZ 31 T, not 26)
+WLH	EQU	83		; the write delays (DEC A loops, 19 T a turn): long high 1612 T, low 1670 T,
+WLL	EQU	84		;   short high 816 T, low 890 T
+WSH	EQU	42
+WSL	EQU	44
+RBITW	EQU	61		; RBIT: looks again about 1200 T after RDATA rises
 BELLN	EQU	1016		; counter 0 (CPU / 4 = 894.9 kHz) / 1016 = 881 Hz
-BELLW	EQU	7958		; 26 T a turn: about 58 ms
+BELLW	EQU	6674		; 31 T a turn: about 58 ms
 PITC0	EQU	36H		; counter 0's mode: square wave (as the MZ-700's monitor)
 	ELSE
 SECDIV	EQU	31250		; counter 1: 31.25 kHz -> one pulse a second

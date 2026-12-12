@@ -242,5 +242,19 @@ for (const f of mons) {
   const want = [262, 294, 330, 349, 392, 440];
   ok(name + ': MELODY plays C D E F G A at their pitch and returns', t5.cpu.pc === 0x1306 && notes.length === 6 && notes.every((n, i) => Math.abs(n - want[i]) / want[i] < 0.02), notes.join(' ') + ' Hz, ' + (t5.cpu.t / H).toFixed(1) + ' s');
 }
+{ // the V-RAM wait: an access while a shown line is drawn waits for that line's blanking; none in the blanking
+  const mz = new MZ700({ monitor: loop, seed: 2 }), w = (a, v) => mz.cpu.m.wr(a, v), r = a => mz.cpu.m.rd(a), hw = MZ700.HW;
+  const at = (t, f) => { mz.cpu.t = t; f(); return mz.cpu.t - t; };
+  const F = MZ700.FRAME_T * 10, L = hw.lineT;
+  ok('V-RAM write in a line\'s dots waits until its blanking', at(F + 5 * L + 10, () => w(0xD000, 1)) === hw.hDrawT - 10 && at(F + 5 * L, () => w(0xD800, 0x71)) === hw.hDrawT);
+  ok('V-RAM read waits the same', at(F + 199 * L + 100, () => r(0xD000)) === hw.hDrawT - 100);
+  ok('the vertical blanking\'s lines wait the same (a real MZ-700, VWAIT700)', at(F + 230 * L + 10, () => w(0xD000, 1)) === hw.hDrawT - 10);
+  ok('no wait in the horizontal blanking, or for the RAM; the ROM 1 T a byte (fetches too)', at(F + 5 * L + hw.hDrawT, () => w(0xD000, 1)) === 0 && at(F + 5 * L + 10, () => w(0x2000, 1)) === 0 && at(F + 5 * L + 10, () => r(0x0100)) === 1);
+  const prog = new Uint8Array(4096).fill(0xff);   // LD HL,1000h; LD DE,D000h; LD BC,1000; LDIR; HALT
+  prog.set([0x21, 0x00, 0x10, 0x11, 0x00, 0xD0, 0x01, 0xE8, 0x03, 0xED, 0xB0, 0x76]);
+  const fill = vw => { const m = new MZ700({ monitor: prog, seed: 2, vramWait: vw }); m.run(1); const c = m.cpu; while (!c.halted) c.step(); return c.t; };
+  const t0 = fill(false), t1 = fill(true);
+  ok('LDIR of 1000 bytes into the V-RAM: about 3 times as long (a few bytes a line, in the 68 T blanking)', t0 < 22000 && t1 > 2.5 * t0, t0 + ' T -> ' + t1 + ' T');
+}
 console.log(bad ? 'FAILED: ' + bad : 'mz700: all OK');
 process.exit(bad ? 1 : 0);
