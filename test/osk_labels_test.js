@@ -50,7 +50,8 @@ srv.listen(0, async () => {
   await tap('B'); const typed2 = await row(); ok(/aB$/.test(typed2), 'SFT LOCK + SHIFT + B types B: ' + typed2);
   await tap('CR'); l = await lab(); ok(l === NORMAL && !(await lit()), 'CR: back, not lit: ' + l);
   await tap('SFT LOCK'); await tap('SFT LOCK'); l = await lab(); ok(l === NORMAL && !(await lit()), 'SFT LOCK twice: back: ' + l);
-  await tap('SFT LOCK'); await tap('カナ'); l = await lab(); ok(l === KANA && !(await lit()), 'SFT LOCK then カナ: カナ, not lit: ' + l);
+  await tap('SFT LOCK'); await tap('カナ'); l = await lab(); ok(l === KANA && !(await p.evaluate(() => document.getElementById('osk').classList.contains('lockMode'))), 'SFT LOCK then カナ: カナ, the lock not shown (SFT LOCK still held for the next key): ' + l);
+  await tap('SFT LOCK');
   await tap('カナ'); await tap('CR');
   await p.evaluate(() => [...document.querySelectorAll('#osk .tabs button')].find(x => x.textContent === '機能').click()); await p.waitForTimeout(200);
   await tap('SFT LOCK'); const litFn = await lit();
@@ -58,6 +59,13 @@ srv.listen(0, async () => {
   l = await lab(); ok(litFn && l === LOCK && await lit(), 'SFT LOCK on 機能: lit there, and the 文字 face follows: ' + l);
   await p.locator('#osk').screenshot({ path: require('os').tmpdir() + '/osk_lock.png' });
   await tap('CR');
+  // SFT LOCK is pressed as SHIFT (2026-12-12, for Hu-BASIC's CTRL): a tap keeps it down on the MZ until the next key is let go
+  { await tap('SFT LOCK'); const down = await p.evaluate(() => mz.keys[11] & 2);
+    await tap('A'); await p.waitForTimeout(300); const after = await p.evaluate(() => mz.keys[11] & 2);
+    ok(down && !after, 'SFT LOCK tapped: down until the next key is let go: ' + !!down + ' / ' + !!after);
+    await tap('CR'); await tap('SFT LOCK'); await p.waitForTimeout(1500); await tap('A'); const t3 = await row();
+    ok(/a$/.test(t3), 'SFT LOCK tapped, a wait, A: still locked, types a: ' + t3);
+    await tap('CR'); }
   // the monitor follows the machine
   const mon = () => p.evaluate(() => document.getElementById('monitor').value);
   const model = v => p.evaluate(v => { const s = document.getElementById('model'); s.value = v; s.dispatchEvent(new Event('change')); }, v).then(() => p.waitForTimeout(500));

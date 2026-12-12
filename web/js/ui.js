@@ -495,7 +495,10 @@
     for (const c in KEYS.CHAR) { const [r, bit, sh] = KEYS.CHAR[c]; if (sh) OSK_SHIFTED[KEYS.NAMES[r][bit]] = c; }
     if (KEYS === window.MZKEYS) for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') OSK_SHIFTED[c] = c.toLowerCase();   // (not on the MZ-80K: its SHIFT + a letter is not a small letter)
   }
-  const STICKY = { SHIFT: 1 }, TAPKEY = { 'カナ': 1, GRPH: 1 };
+  // SFT LOCK is pressed as SHIFT is (2026-12-12, the author): a tap keeps it down until the next key is let go.  MZ-1Z001
+  //   switches its lock as the key goes down, so it locks as before; Disk Hu-BASIC reads it held as CTRL (SFT LOCK + C = 3,
+  //   + M = 13; a tap alone locks nothing), so one finger types CTRL + a key
+  const STICKY = { SHIFT: 1, 'SFT LOCK': 1 }, TAPKEY = { 'カナ': 1, GRPH: 1 };
   const OSK_KANA = { '1': 'ヌ', '2': 'フ', '3': 'ア', '4': 'ウ', '5': 'エ', '6': 'オ', '7': 'ヤ', '8': 'ユ', '9': 'ヨ', '0': 'ワ',
     Q: 'タ', W: 'テ', E: 'イ', R: 'ス', T: 'カ', Y: 'ン', U: 'ナ', I: 'ニ', O: 'ラ', P: 'セ',
     A: 'チ', S: 'ト', D: 'シ', F: 'ハ', G: 'キ', H: 'ク', J: 'マ', K: 'ノ', L: 'リ', ';': 'レ',
@@ -562,7 +565,12 @@
       e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
       if (n === 'Fn') { setFRow(!fRow); return; }
       if (STICKY[n] && !plain) {   // a tap: the next key only (again: off); held: down until let go, a normal key
-        if (sticky.has(n)) { sticky.delete(n); b.classList.remove('on'); press(n, false); return; }
+        if (sticky.has(n)) {
+          sticky.delete(n); b.classList.remove('on'); press(n, false);
+          // SFT LOCK tapped again: let go, then one short press (MZ-1Z001's lock goes off as SHIFT would not)
+          if (n === 'SFT LOCK' && mz) setTimeout(() => { if (!paused && mz) { oskTap.set(nameToRB[n], mz.cpu.t + TAP_HOLD()); syncKeys(); } }, 100);
+          return;
+        }
         held[n] = { used: false }; b.classList.add('on'); press(n, true); return;
       }
       for (const h in held) held[h].used = true;
@@ -578,6 +586,8 @@
       if ((!plain && (STICKY[n] || TAPKEY[n])) || !b.classList.contains('on')) return;
       if (fRow && /^F\d+$/.test(n)) setTimeout(() => setFRow(false), 0);   // an F key from the 文字 face: the digits again
       e.preventDefault(); b.classList.remove('on'); press(n, false);
+      // SFT LOCK goes up with the key (left down alone a moment, MZ-1Z001 takes it as pressed again: the lock went off)
+      if (sticky.has('SFT LOCK')) { sticky.delete('SFT LOCK'); press('SFT LOCK', false); $('osk').querySelectorAll('.k.on').forEach(k => { if (k.dataset.n === 'SFT LOCK') k.classList.remove('on'); }); }
       if (sticky.size) setTimeout(() => { for (const s of sticky) press(s, false); sticky.clear(); $('osk').querySelectorAll('.k.on').forEach(k => { if (STICKY[k.dataset.n]) k.classList.remove('on'); }); }, 80);
     };
     b.dataset.n = n;
