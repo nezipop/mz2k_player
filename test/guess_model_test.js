@@ -58,7 +58,7 @@ ok('OUT (F4h),A -> mz80b', g([0xD3, 0xF4]) === 'mz80b');
 ok('nothing known -> null', g([0x00, 0x00, 0xC9]) === null);
 // the bundled demos
 const fs = require('fs'), path = require('path');
-for (const [f, want] of [['STARFORT.mzt', 'mz700'], ['HAKOYA.mzt', 'mz80k'], ['ZEROLINE.mzt', 'mz2000']]) {
+for (const [f, want] of [['STARFORT.mzt', 'mz700'], ['HAKOYA.mzt', 'mz80k'], ['STARFORT80K.mzt', 'mz80k'], ['ZEROLINE.mzt', 'mz2000']]) {
   const d = fs.readFileSync(path.join(__dirname, '../web/demo', f)), size = d[0x12] | d[0x13] << 8;
   const r = Tape.guessModel(d.subarray(128, 128 + size), d[0x14] | d[0x15] << 8, d[0x16] | d[0x17] << 8); ok('demo ' + f + ' -> ' + want, r === want, r);
 }

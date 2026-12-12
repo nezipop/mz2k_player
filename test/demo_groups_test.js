@@ -20,10 +20,10 @@ srv.listen(0, async () => {
   ck('headings', g.map(x => x.head).join('|') === 'MZ-2000 / 2200 共通|MZ-80K|MZ-700');
   ck('only the first is いまの機種', g.map(x => x.now).join() === 'true,false,false');
   ck('no 80B heading while there is no 80B demo', !g.some(x => x.fam === 'mz80b'));
-  ck('cards in their groups', g[0].n === 6 && g[1].titles.join() === 'HAKOYA' && g[2].titles.join() === 'STAR FORT', JSON.stringify(g.map(x => x.titles)));
+  ck('cards in their groups', g[0].n === 6 && g[1].titles.join() === 'HAKOYA,STAR FORT' && g[2].titles.join() === 'STAR FORT', JSON.stringify(g.map(x => x.titles)));
   const tl = await p.$$eval('.demoCard', cs => cs.map(c => { const i = c.querySelector('img').getBoundingClientRect(), s = c.querySelector('span').getBoundingClientRect(), r = c.getBoundingClientRect();
     return s.height > 8 && s.top >= i.bottom - 1 && s.bottom <= r.bottom + 1 && s.width > 50; }));
-  ck('every card name shows under its picture', tl.length === 8 && tl.every(Boolean), JSON.stringify(tl));
+  ck('every card name shows under its picture', tl.length === 9 && tl.every(Boolean), JSON.stringify(tl));
   // the 機種 menu: the list follows
   await p.selectOption('#model', 'mz700'); await p.waitForTimeout(300);
   g = await groups(p);
@@ -44,7 +44,7 @@ srv.listen(0, async () => {
   p = await open({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
   const ph = await p.evaluate(() => { const gs = [...document.querySelectorAll('#demoGroups .demoGrp')].map(g => g.getBoundingClientRect());
     return { sameLine: Math.abs(gs[1].top - gs[2].top) < 2, below: gs[1].top > gs[0].bottom - 1, noXScroll: document.documentElement.scrollWidth <= window.innerWidth + 1 }; });
-  ck('phone: one-demo groups side by side under the long one', ph.sameLine && ph.below && ph.noXScroll, JSON.stringify(ph));
+  ck('phone: the 80K group (two demos) under the long one, no sideways scroll', ph.below && ph.noXScroll, JSON.stringify(ph));   // (2026-12-12: STAR FORT for MZ-80K joined HAKOYA, so the 80K and 700 groups no longer share a line on a phone)
   await p.close();
   ck('no page errors', errs.length === 0, errs.join(' | '));
   await b.close(); srv.close(); console.log(fails ? fails + ' FAILED' : 'ALL OK'); process.exit(fails ? 1 : 0);
