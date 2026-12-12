@@ -9,7 +9,7 @@
 // A new test goes into one group below (test/ci.sh runs `all` by default and refuses unknown names in groups).
 'use strict';
 const GROUPS = {
-  emu: 'models_test guess_model_test mon80k_test mon700_test mz80k_test mz700_test vwait700_test ipl_kind_test state_test ext_devices_test tape_ff_apss_test lockstep_liebel bugfire_test kanji_rom_test kb_race rom_autotape_test sheath_disk_test sheath_test ipl_menu_test',
+  emu: 'fdc_select_test models_test guess_model_test mon80k_test mon700_test mz80k_test mz700_test vwait700_test ipl_kind_test state_test ext_devices_test tape_ff_apss_test lockstep_liebel bugfire_test kanji_rom_test kb_race rom_autotape_test sheath_disk_test sheath_test ipl_menu_test',
   basic: 'zasm_test basic2k_mon_test basic2k_realkey_test basic2k_nodata_test basic2k_80b_test basic2k_arith_test basic2k_color_test basic2k_cspeed_test basic2k_entry_test basic2k_fixes_test basic2k_graph_test basic2k_input_test basic2k_keys_test basic2k_literal_test basic2k_misc_test basic2k_music_test basic2k_print_test basic2k_printer_test basic2k_run_test basic2k_sd_test basic2k_speed_test basic2k_store_test basic2k_tape_test basic2k_ui_test tape_wavforms_test',
   kb: 'kb_kana_test kb_shift_test kb_stale_test kb_stuck_fuzz kb_stuck_real kb_us_test osk_keys_test mze_test cas_test spy_test tape_note_test green_note_test sheath_ui_test sheath_disk_ui_test audio_unlock_test realkb_test pcosk_test vol_test bar_test pcbar_test touch_test',
   autosave: 'autosave_test',                // 109 s of waiting for the game to run: alone, so nothing queues behind it
