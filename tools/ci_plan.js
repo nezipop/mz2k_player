@@ -18,7 +18,7 @@ const GROUPS = {
   demo2: 'browser_check',
   pad: 'pad_test pad_size_test pad_free_test pad_presets_test pad_finish_test',
   pad2: 'pad_touch_test gamepad_test pad_num_default_test game_settings_test speed_sound_test',
-  ui_a: 'url_demo_test demo_version_test demo_groups_test model_switch_test mz80k_ui_test mz700_ui_test reset_test reset_all_test layout_b_test eject_test zip_test',
+  ui_a: 'url_demo_test demo_version_test demo_groups_test model_switch_test mz80k_ui_test mz700_ui_test basic_note_k_test reset_test reset_all_test layout_b_test eject_test zip_test',
   ui_c: 'osk_labels_test',
   ui_b: 'scanline_test machine_art_test fold_test disk_open_drive1_test crisp_test ext_ui_test screen_fit_test usability_test land_test tablet_land_test',
 };
