@@ -1,5 +1,6 @@
 // osk_labels_test.js -- the screen keyboard's 文字 face: each key shows what SHIFT makes small (1 !, A a, 8 ( ...);
-//   after カナ the kana big and the small kana of SHIFT; カナ again, CR: back; GRPH: the graphic characters (pictures).  And choosing the MZ-80B makes the
+//   after カナ the kana big and the small kana of SHIFT; カナ again, CR: back; GRPH: the graphic characters (pictures).  SHIFT on:
+//   what it makes big; SFT LOCK (2026-12-12): on the 文字 face over SHIFT, lit and the small letters big while the lock is on.  And choosing the MZ-80B makes the
 //   monitor green; back to the MZ-2000, the monitor chosen before (2026-12-02, the author)
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -29,6 +30,34 @@ srv.listen(0, async () => {
   ok(JSON.stringify(g) === '[[1,1],[0,1],[1,1],[1,0]]', 'カナ then GRPH: graphic characters (A both, 1 SHIFT only, H both, / plain only): ' + JSON.stringify(g));
   await p.locator('#osk').screenshot({ path: require('os').tmpdir() + '/osk_grph.png' });
   await tap('GRPH'); l = await lab(); ok(l === NORMAL, 'GRPH again: back: ' + l);
+  // SHIFT on the screen (2026-12-12, the author): what it makes big, the plain character small; after the next key, back
+  const SHIFTED = '!1 aA <, (8 eE {[', LOCK = '1! aA ,< 8( eE [{', LOCKSH = '!1 Aa <, (8 Ee {[';
+  await tap('SHIFT'); l = await lab(); ok(l === SHIFTED, 'SHIFT tapped: SHIFT\'s characters big: ' + l);
+  await tap('A'); l = await lab(); ok(l === NORMAL, 'SHIFT + A: back: ' + l);
+  { const bb = await p.locator('#osk .pane.show .k[data-n="SHIFT"]').first().boundingBox(); await p.mouse.move(bb.x + 5, bb.y + 5); await p.mouse.down(); await p.waitForTimeout(300);
+    const held = await lab(); await p.mouse.up(); await p.waitForTimeout(300); const after = await lab();
+    ok(held === SHIFTED && after === SHIFTED, 'SHIFT held: big while held, still on after (a tap): ' + held + ' / ' + after);
+    await tap('SHIFT'); ok(await lab() === NORMAL, 'SHIFT tapped again: off'); }
+  // SFT LOCK on the 文字 face: at the left of the signs' row, over SHIFT; lit and the letters the other way while the BASIC's lock is on
+  const pos = await p.evaluate(() => { const r = n => document.querySelector('#osk .pane.show .k[data-n="' + n + '"]').getBoundingClientRect(); const s = r('SFT LOCK'), m = r('-'), h = r('SHIFT');
+    return { left: s.right <= m.left + 1 && Math.abs(s.top - m.top) < 2, over: s.bottom <= h.top + 1 && s.left < h.right && h.left < s.right }; });
+  ok(pos.left && pos.over, '文字: SFT LOCK left of - and over SHIFT: ' + JSON.stringify(pos));
+  const lit = () => p.evaluate(() => getComputedStyle(document.querySelector('#osk .pane.show .k[data-n="SFT LOCK"]')).backgroundColor !== getComputedStyle(document.querySelector('#osk .pane.show .k[data-n="CR"]')).backgroundColor);
+  const row = () => p.evaluate(() => { const t = Array.from(mz.txt.slice(0, 2000)); let r = 0; for (let i = 0; i < 25; i++) if (t.slice(i * 40, i * 40 + 40).some(c => c > 32)) r = i; return String.fromCharCode(...t.slice(r * 40, r * 40 + 40).map(c => c >= 32 && c < 127 ? c : 32)).trim(); });
+  await tap('SFT LOCK'); l = await lab(); ok(l === LOCK && await lit(), 'SFT LOCK: lit, the small letters big: ' + l);
+  await tap('A'); const typed = await row(); ok(/a$/.test(typed), 'SFT LOCK + A types a: ' + typed);
+  await tap('SHIFT'); l = await lab(); ok(l === LOCKSH, 'SFT LOCK + SHIFT: the capital letters and the signs big: ' + l);
+  await tap('B'); const typed2 = await row(); ok(/aB$/.test(typed2), 'SFT LOCK + SHIFT + B types B: ' + typed2);
+  await tap('CR'); l = await lab(); ok(l === NORMAL && !(await lit()), 'CR: back, not lit: ' + l);
+  await tap('SFT LOCK'); await tap('SFT LOCK'); l = await lab(); ok(l === NORMAL && !(await lit()), 'SFT LOCK twice: back: ' + l);
+  await tap('SFT LOCK'); await tap('カナ'); l = await lab(); ok(l === KANA && !(await lit()), 'SFT LOCK then カナ: カナ, not lit: ' + l);
+  await tap('カナ'); await tap('CR');
+  await p.evaluate(() => [...document.querySelectorAll('#osk .tabs button')].find(x => x.textContent === '機能').click()); await p.waitForTimeout(200);
+  await tap('SFT LOCK'); const litFn = await lit();
+  await p.evaluate(() => [...document.querySelectorAll('#osk .tabs button')].find(x => x.textContent === '文字').click()); await p.waitForTimeout(200);
+  l = await lab(); ok(litFn && l === LOCK && await lit(), 'SFT LOCK on 機能: lit there, and the 文字 face follows: ' + l);
+  await p.locator('#osk').screenshot({ path: require('os').tmpdir() + '/osk_lock.png' });
+  await tap('CR');
   // the monitor follows the machine
   const mon = () => p.evaluate(() => document.getElementById('monitor').value);
   const model = v => p.evaluate(v => { const s = document.getElementById('model'); s.value = v; s.dispatchEvent(new Event('change')); }, v).then(() => p.waitForTimeout(500));

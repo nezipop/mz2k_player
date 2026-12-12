@@ -403,7 +403,7 @@
     // カナ / GRPH / SFT LOCK / CR as the MZ sees them pressed: the screen keyboard's labels (setOskMode)
     if (KEYS !== window.MZKEYS) return;   // (the MZ-80K: no カナ / GRPH keys)
     const mk = (mz.keys[11] & 0x0b) | ((mz.keys[3] & 4) << 2), rise = mk & ~modeKeys; modeKeys = mk;
-    if (rise) { let m = oskMode; if (rise & 8) m = m === 'kana' ? '' : 'kana'; if (rise & 1) m = m === 'grph' ? '' : 'grph'; if (rise & 0x12) m = ''; setOskMode(m); }
+    if (rise) { let m = oskMode; if (rise & 8) m = m === 'kana' ? '' : 'kana'; if (rise & 1) m = m === 'grph' ? '' : 'grph'; if (rise & 2) m = m === 'lock' ? '' : 'lock'; if (rise & 0x10) m = ''; setOskMode(m); }
   }
   let modeKeys = 0;
   const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
@@ -481,7 +481,10 @@
   //   After カナ is pressed (on the screen or on the PC), the keys show the kana big and the small kana SHIFT makes
   //   (OSK_KANA / OSK_KANA_S, what MZ-1Z001 makes in カナ: the letters only, no ROM inside), until カナ again, GRPH,
   //   SFT LOCK or CR (as the BASIC's own rules; oskMode, followed in syncKeys from the keys the MZ sees).  After GRPH, the
-  //   graphic characters likewise (OSK_GRPH / OSK_GRPH_S)
+  //   graphic characters likewise (OSK_GRPH / OSK_GRPH_S).  SFT LOCK (2026-12-12, the author) is one of these modes too (the
+  //   BASIC's rules: again, カナ, GRPH or CR ends it): its keys are lit and the letters show the small letter big (the
+  //   other way, as the BASIC types them).  While the screen's SHIFT is on (tapped or held), each key shows what it makes
+  //   then big and its other character small (a key with nothing for SHIFT stays as it is)
   const nameToRB = {};
   //   (rebuilt when the machine changes; the MZ-80K's keys made with SHIFT (KEYS.COMBO) are 128 + the key under them)
   function buildNames() {
@@ -519,30 +522,36 @@
     g.putImageData(im, 0, 0);
     return (glyphCache[code] = c.toDataURL());
   }
-  let oskMode = '';   // '' / 'kana' / 'grph'
+  let oskMode = '', oskShift = false;   // oskMode: '' / 'kana' / 'grph' / 'lock'; oskShift: the screen's SHIFT is on
   function chLabel(b) {
     const n = b.dataset.n, kana = oskMode === 'kana' && OSK_KANA[n];
     const sm = document.createElement('small'); sm.className = 'kn';
     if (oskMode === 'grph') {
       b.textContent = '';
+      let g = OSK_GRPH[n], gs = OSK_GRPH_S[n];
+      if (oskShift && gs !== undefined) [g, gs] = [gs, g];
       const big = document.createElement('span'); big.className = 'gl';
-      if (OSK_GRPH[n] !== undefined) { const i = document.createElement('img'); i.src = glyph(OSK_GRPH[n]); i.alt = ''; big.appendChild(i); } else big.textContent = '\u00a0';
+      if (g !== undefined) { const i = document.createElement('img'); i.src = glyph(g); i.alt = ''; big.appendChild(i); } else big.textContent = '\u00a0';
       b.appendChild(big);
-      if (OSK_GRPH_S[n] !== undefined) { const i = document.createElement('img'); i.src = glyph(OSK_GRPH_S[n]); i.alt = ''; sm.appendChild(i); } else sm.textContent = '\u00a0';
+      if (gs !== undefined) { const i = document.createElement('img'); i.src = glyph(gs); i.alt = ''; sm.appendChild(i); } else sm.textContent = '\u00a0';
       b.appendChild(sm); return;
     }
-    b.textContent = kana ? OSK_KANA[n] : n;
-    sm.textContent = (kana ? OSK_KANA_S[n] : OSK_SHIFTED[n]) || '\u00a0'; b.appendChild(sm);
+    let t = kana ? OSK_KANA[n] : n, ts = (kana ? OSK_KANA_S[n] : OSK_SHIFTED[n]) || '';
+    if (oskMode === 'lock' && /^[A-Z]$/.test(n) && ts) [t, ts] = [ts, t];   // SFT LOCK: the letters the other way
+    if (oskShift && ts) [t, ts] = [ts, t];
+    b.textContent = t;
+    sm.textContent = ts || '\u00a0'; b.appendChild(sm);
   }
   // the graphic characters on the real keyboard's letter keys (drawn from the font in use; run when the face is shown)
   function fillRealGlyphs() { $('osk').querySelectorAll('.realKb img[data-code]').forEach(i => { i.src = glyph(+i.dataset.code); }); }
   function setOskMode(m) {
     if (m === oskMode) return;
-    oskMode = m; $('osk').classList.toggle('kanaMode', m === 'kana'); $('osk').classList.toggle('grphMode', m === 'grph');
+    oskMode = m; $('osk').classList.toggle('kanaMode', m === 'kana'); $('osk').classList.toggle('grphMode', m === 'grph'); $('osk').classList.toggle('lockMode', m === 'lock');
     $('osk').querySelectorAll('.k.ch').forEach(chLabel);
   }
   const sticky = new Set(), held = {};   // held: SHIFT pressed and not let go yet ({ used: another key pressed meanwhile })
-  const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined || (on && paused)) return; if (on) osk.add(rb); else osk.delete(rb); syncKeys(); };
+  const press = (n, on) => { const rb = nameToRB[n]; if (rb === undefined || (on && paused)) return; if (on) osk.add(rb); else osk.delete(rb); if (n === 'SHIFT') setOskShift(on); syncKeys(); };
+  function setOskShift(on) { if (on === oskShift) return; oskShift = on; $('osk').querySelectorAll('.k.ch').forEach(chLabel); }
   //   plain: the "ゲーム" face's buttons are held while touched, SHIFT / カナ / GRPH too (a game reads them held)
   function keyEl(n, label, grow, plain) {
     const b = document.createElement('span'); b.className = 'k'; b.textContent = label || n;
@@ -1108,8 +1117,10 @@
     kp.appendChild(line(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']));
     kp.appendChild(line(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';']));
     kp.appendChild(line(['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/']));
-    kp.appendChild(line(['-', '^', '\\', '@', '[', ':', ']', '?']));
+    const sr = line(['-', '^', '\\', '@', '[', ':', ']', '?']);
     kanaLabels = false;
+    // SFT LOCK (2026-12-12, the author): at the left of the signs' row, over SHIFT, as on the real MZ-2000 (the A row's left end)
+    const sl = keyEl('SFT LOCK', 'SFT\nLOCK', 1.5); sl.classList.add('lk2'); sr.insertBefore(sl, sr.firstChild); kp.appendChild(sr);
     kp.appendChild(line([['SHIFT', 'SHIFT', 1.5], 'カナ', 'GRPH', 'TAB', ['SPACE', 'SPACE', 3], ['CR', 'CR', 1.5]]));
     box.appendChild(kp);
     // the F keys, TAB, SFT LOCK, CLR, BREAK, the arrows and the ten-key
