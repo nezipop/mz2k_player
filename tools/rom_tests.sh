@@ -44,15 +44,15 @@ run() {  # name log command...
   n="$1"; log="test/rom-logs/$2.log"; shift 2
   timeout 900 "$@" > "$log" 2>&1; rc=$?
   if [ $rc -ne 0 ] || grep -Eq '(^|[^A-Za-z])(FAIL|NG)([^A-Za-z]|$)|FAILED' "$log"; then
-    ng="$ng $n"; echo "NG    $n (exit $rc): $(tail -n 1 "$log" | cut -c1-100)"
+    ng="$ng; $n"; echo "NG    $n (exit $rc): $(tail -n 1 "$log" | cut -c1-100)"
     grep -E '(^|[^A-Za-z])(FAIL|NG)([^A-Za-z]|$)|FAILED|Error' "$log" | head -n 6 | sed 's/^/        /'
   elif [ "$(grep -civ 'skip' "$log")" -eq 0 ]; then
-    skip="$skip $n"; echo "skip  $n: needs $(node tools/ci_plan.js need "${n%% *}")"
+    skip="$skip; $n"; echo "skip  $n: needs $(node tools/ci_plan.js need "${n%% *}")"
   elif grep -qi 'skip' "$log"; then
-    part="$part $n"; echo "part  $n: $(grep -i 'skip' "$log" | head -n 1 | cut -c1-100)"
+    part="$part; $n"; echo "part  $n: $(grep -i 'skip' "$log" | head -n 1 | cut -c1-100)"
   elif [ -n "$(missing "${n%% *}")" ]; then
-    part="$part $n"; echo "part  $n: ran without$(missing "${n%% *}")"
-  else ok="$ok $n"; echo "ok    $n: $(tail -n 1 "$log" | cut -c1-100)"; fi
+    part="$part; $n"; echo "part  $n: ran without$(missing "${n%% *}")"
+  else ok="$ok; $n"; echo "ok    $n: $(tail -n 1 "$log" | cut -c1-100)"; fi
 }
 echo "== groups: $groups"
 for t in $TESTS; do run "$t" "$t" node "test/$t.js"; done
@@ -69,11 +69,11 @@ case "+$groups+" in *+emu+*|+all+)
   { [ -f rom80b/eu/IPL.rom ] || [ -f rom80b/IPL.rom ]; } && run "ipl_menu_test mz80b" ipl_menu_80b node test/ipl_menu_test.js mz80b
   [ -f rom2200/IPL.ROM ] && run "ipl_menu_test mz2200" ipl_menu_2200 node test/ipl_menu_test.js mz2200
 ;; esac
-cnt() { set -- $1; echo $#; }
+cnt() { printf %s "$1" | tr -cd ";" | wc -c | tr -d " "; }   # entries are "; name" (a name may hold a space)
 echo
 echo "実ROMテスト: sh tools/rom_tests.sh (groups: $groups, $(git rev-parse --short HEAD))"
 echo "ok $(cnt "$ok") / NG $(cnt "$ng") / part skipped $(cnt "$part") / skipped (no files) $(cnt "$skip")"
-[ -n "$ng" ] && echo "NG:$ng"
-[ -n "$part" ] && echo "part:$part"
-[ -n "$skip" ] && echo "skipped:$skip"
+[ -n "$ng" ] && echo "NG: ${ng#; }"
+[ -n "$part" ] && echo "part: ${part#; }"
+[ -n "$skip" ] && echo "skipped: ${skip#; }"
 [ -z "$ng" ]
