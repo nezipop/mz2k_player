@@ -15,6 +15,7 @@ await p.goto(`http://127.0.0.1:${port}/`);await p.waitForTimeout(800);
 const hasRom=fs.existsSync(R+'/rom/IPL.ROM');
 if(hasRom){await p.setInputFiles('#file',[R+'/rom/IPL.ROM']);await p.waitForTimeout(400);if(await p.isVisible('#dlg'))await p.click('#dlgBtns button');}
 // a game, its keys, a quick state
+await p.evaluate(()=>{document.getElementById('foldDemo').open=true;});  // a file opened (the IPL ROM) leaves the start screen and folds the demos
 await p.click('[data-demo="demo/XELABLADE.d88"]');await p.waitForTimeout(400);await p.mouse.click(500,300);await p.waitForTimeout(2000);
 await p.evaluate(()=>localStorage.setItem('mz2k-pads',JSON.stringify({gtest:{rows:[['SPACE']]}})));
 await p.click('#qSave');await p.waitForTimeout(800);

@@ -41,10 +41,14 @@ if (saved[0][0] && saved[1][0]) {
 }
 // 3
 {
-  const two = Buffer.concat([fs.readFileSync(R + '/testsw/basic/ETEN_BASIC.mzt'), fs.readFileSync(R + '/testsw/basic/PITMAN2000_BAS.mzt')]);
+  // two files on one tape, the second one asked for: testsw/basic/ if there, else ABC from 2. and a copy named ABD
+  const tb = R + '/testsw/basic/', have = fs.existsSync(tb + 'ETEN_BASIC.mzt') && fs.existsSync(tb + 'PITMAN2000_BAS.mzt');
+  let two = null, name = 'PITMAN2000_BAS';
+  if (have) two = Buffer.concat([fs.readFileSync(tb + 'ETEN_BASIC.mzt'), fs.readFileSync(tb + 'PITMAN2000_BAS.mzt')]);
+  else if (saved[0][0]) { const b2 = Buffer.from(saved[0][0]); b2[3] = 'D'.charCodeAt(0); two = Buffer.concat([Buffer.from(saved[0][0]), b2]); name = 'ABD'; }
   const res = [];
-  for (const h of [real.boot(), ours.boot()]) { h.mz.tape.load(two); T(h, 'LOAD "PITMAN2000_BAS"'); waitReady(h, 300); res.push([prog(h.mz.ram).length, tail(h, 4)]); }
-  ok('LOAD "name" skips the other file', res[0][0] === res[1][0] && res[0][1] === res[1][1], 'real ' + res[0][1] + ' / 2K ' + res[1][1]);
+  if (two) for (const h of [real.boot(), ours.boot()]) { h.mz.tape.load(two); T(h, 'LOAD "' + name + '"'); waitReady(h, 300); res.push([prog(h.mz.ram).length, tail(h, 4)]); }
+  if (two) ok('LOAD "name" skips the other file', res[0][0] === res[1][0] && res[0][1] === res[1][1], 'real ' + res[0][1] + ' / 2K ' + res[1][1]);
 }
 // 4. a machine-code file to its own address
 {
