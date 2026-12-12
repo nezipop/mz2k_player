@@ -42,10 +42,11 @@ srv.listen(0, async () => {
   const pos = await p.evaluate(() => { const r = n => document.querySelector('#osk .pane.show .k[data-n="' + n + '"]').getBoundingClientRect(); const s = r('SFT LOCK'), m = r('-'), h = r('SHIFT');
     return { left: s.right <= m.left + 1 && Math.abs(s.top - m.top) < 2, over: s.bottom <= h.top + 1 && s.left < h.right && h.left < s.right }; });
   ok(pos.left && pos.over, '文字: SFT LOCK left of - and over SHIFT: ' + JSON.stringify(pos));
+  // not lit for the lock (the real keyboard has no lamp): lit only while it waits for the next key, as SHIFT
   const lit = () => p.evaluate(() => getComputedStyle(document.querySelector('#osk .pane.show .k[data-n="SFT LOCK"]')).backgroundColor !== getComputedStyle(document.querySelector('#osk .pane.show .k[data-n="CR"]')).backgroundColor);
   const row = () => p.evaluate(() => { const t = Array.from(mz.txt.slice(0, 2000)); let r = 0; for (let i = 0; i < 25; i++) if (t.slice(i * 40, i * 40 + 40).some(c => c > 32)) r = i; return String.fromCharCode(...t.slice(r * 40, r * 40 + 40).map(c => c >= 32 && c < 127 ? c : 32)).trim(); });
-  await tap('SFT LOCK'); l = await lab(); ok(l === LOCK && await lit(), 'SFT LOCK: lit, the small letters big: ' + l);
-  await tap('A'); const typed = await row(); ok(/a$/.test(typed), 'SFT LOCK + A types a: ' + typed);
+  await tap('SFT LOCK'); l = await lab(); ok(l === LOCK && await lit(), 'SFT LOCK: the small letters big; lit only as held for the next key: ' + l);
+  await tap('A'); const typed = await row(); ok(/a$/.test(typed) && !(await lit()) && await lab() === LOCK, 'SFT LOCK + A types a; not lit in the lock (no lamp), letters still the other way: ' + typed);
   await tap('SHIFT'); l = await lab(); ok(l === LOCKSH, 'SFT LOCK + SHIFT: the capital letters and the signs big: ' + l);
   await tap('B'); const typed2 = await row(); ok(/aB$/.test(typed2), 'SFT LOCK + SHIFT + B types B: ' + typed2);
   await tap('CR'); l = await lab(); ok(l === NORMAL && !(await lit()), 'CR: back, not lit: ' + l);
@@ -56,7 +57,7 @@ srv.listen(0, async () => {
   await p.evaluate(() => [...document.querySelectorAll('#osk .tabs button')].find(x => x.textContent === '機能').click()); await p.waitForTimeout(200);
   await tap('SFT LOCK'); const litFn = await lit();
   await p.evaluate(() => [...document.querySelectorAll('#osk .tabs button')].find(x => x.textContent === '文字').click()); await p.waitForTimeout(200);
-  l = await lab(); ok(litFn && l === LOCK && await lit(), 'SFT LOCK on 機能: lit there, and the 文字 face follows: ' + l);
+  l = await lab(); ok(litFn && l === LOCK && !(await lit()), 'SFT LOCK on 機能: held there, and the 文字 face follows (not lit): ' + l);
   await p.locator('#osk').screenshot({ path: require('os').tmpdir() + '/osk_lock.png' });
   await tap('CR');
   // SFT LOCK is pressed as SHIFT (2026-12-12, for Hu-BASIC's CTRL): a tap keeps it down on the MZ until the next key is let go

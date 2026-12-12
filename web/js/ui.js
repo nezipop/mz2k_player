@@ -482,8 +482,8 @@
   //   (OSK_KANA / OSK_KANA_S, what MZ-1Z001 makes in カナ: the letters only, no ROM inside), until カナ again, GRPH,
   //   SFT LOCK or CR (as the BASIC's own rules; oskMode, followed in syncKeys from the keys the MZ sees).  After GRPH, the
   //   graphic characters likewise (OSK_GRPH / OSK_GRPH_S).  SFT LOCK (2026-12-12, the author) is one of these modes too (the
-  //   BASIC's rules: again, カナ, GRPH or CR ends it): its keys are lit and the letters show the small letter big (the
-  //   other way, as the BASIC types them).  While the screen's SHIFT is on (tapped or held), each key shows what it makes
+  //   BASIC's rules: again, カナ, GRPH or CR ends it): the letters show the small letter big (the other way, as the
+  //   BASIC types them).  Not lit (2026-12-12, the author): the real keyboard has no lamp; the BASIC's cursor shows it.  While the screen's SHIFT is on (tapped or held), each key shows what it makes
   //   then big and its other character small (a key with nothing for SHIFT stays as it is)
   const nameToRB = {};
   //   (rebuilt when the machine changes; the MZ-80K's keys made with SHIFT (KEYS.COMBO) are 128 + the key under them)
