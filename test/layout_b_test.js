@@ -21,7 +21,7 @@ srv.listen(0, async () => {
   ck('notes: shown state is kept', (await p.getAttribute('#whyBtn', 'aria-pressed')) === 'true');
   await p.click('#whyBtn');
   const cards = await p.$$eval('.demoCard', es => es.map(e => [e.dataset.demo || e.dataset.demotape, e.querySelector('span').textContent, e.querySelector('img').complete && e.querySelector('img').naturalWidth]));
-  ck('demos: eight cards made from the list, with pictures', cards.length === 8 && cards.every(c => c[2] > 0), JSON.stringify(cards.map(c => c[1])));
+  ck('demos: nine cards made from the list, with pictures', cards.length === 9 && cards.every(c => c[2] > 0), JSON.stringify(cards.map(c => c[1])));
   ck('demos: open at the first visit', await p.evaluate(() => document.getElementById('foldDemo').open));
   const lay = await p.evaluate(() => { const m = document.getElementById('mainCol').getBoundingClientRect(), s = document.getElementById('side').getBoundingClientRect(); return { mR: Math.round(m.right), sL: Math.round(s.left), sTop: Math.round(s.top), sW: Math.round(s.width) }; });
   ck('wide: the cards are at the right of the screen', lay.sL >= lay.mR && lay.sTop < 100 && lay.sW >= 380, JSON.stringify(lay));

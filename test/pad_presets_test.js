@@ -16,6 +16,8 @@ const GAMES=[
   {sel:'[data-demotape="demo/HAKOYA.mzt"]',name:'HAKOYA',id:'g1748e885',pad:'cross',keys:{'決定':'9:2','戻す':'6:1','やり直し':'3:2'},cells:'決定 2,0 2x1 | ⏸ 4,0 1x1 | 戻す 0,1 2x1 | やり直し 2,1 2x1',cross:'1 2 4 8'},
   // STAR FORT (MZ-700: SPACE = 6:10, X = 2:1; the pad sends the cursor keys)
   {sel:'[data-demotape="demo/STARFORT.mzt"]',name:'STAR FORT',id:'g19958433',pad:'wheel',keys:{'撃つ':'6:10','ミサイル':'2:1'},cells:'撃つ 2,0 2x2 | ミサイル 2,2 2x1 | ⏸ 4,0 1x1'},
+  // STAR FORT for MZ-80K (SPACE = 9:2, N = 7:4; the pad sends W A S D: dirs)
+  {sel:'[data-demotape="demo/STARFORT80K.mzt"]',name:'STAR FORT (MZ-80K)',id:'g8fc36364',pad:'wheel',keys:{'撃つ':'9:2','ミサイル':'7:4'},cells:'撃つ 2,0 2x2 | ミサイル 2,2 2x1 | ⏸ 4,0 1x1',dirs:'W S A D'},
   {sel:'[data-demotape="demo/TANUKI_TUMBLE.mzt"]',name:'TANUKI TUMBLE',id:'g260336d9',pad:'cross',keys:{'蹴る':'2:4','ジャンプ':'3:2'},cells:'⏸ 4,0 1x1 | 蹴る 0,1 2x1 | ジャンプ 2,1 2x1'},
 ];
 srv.listen(0,async()=>{const port=srv.address().port,errs=[];
@@ -40,6 +42,7 @@ for(const g of GAMES){
     const o={pointerId:3,bubbles:true},before=Array.from(window.mz.keys);k.dispatchEvent(new PointerEvent('pointerdown',o));const after=Array.from(window.mz.keys);k.dispatchEvent(new PointerEvent('pointerup',o));
     out[n]=after.map((v,r)=>v!==before[r]?r+':'+(v^before[r]).toString(16):null).filter(x=>x).join(',');}return out;},Object.keys(g.keys));
   for(const [n,rm] of Object.entries(g.keys))ok(got[n]===rm,g.name+': '+n+' -> '+got[n]+' (want '+rm+')');
+  if(g.dirs){const d=await p.evaluate(()=>{const s=JSON.stringify(window.mzPadPlan());return ['W','S','A','D'].filter(k=>s.includes('"'+k+'"')).join(' ')});ok(d===g.dirs,g.name+': directions '+d+' (want '+g.dirs+')');}
   if(g.cross){const c=await p.evaluate(()=>[...document.querySelectorAll('#osk .crosspad .k')].map(k=>{const o={pointerId:4,bubbles:true},b=window.mz.keys[1];k.dispatchEvent(new PointerEvent('pointerdown',o));const v=window.mz.keys[1]^b;k.dispatchEvent(new PointerEvent('pointerup',o));return v}).sort((a,b)=>a-b).join(' '));
     ok(c===g.cross,g.name+': cross -> '+c+' (want '+g.cross+')');}
 }
